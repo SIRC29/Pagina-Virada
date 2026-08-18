@@ -1,0 +1,127 @@
+.catalogo {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 4rem;
+}
+
+.catalogo__destaque {
+  max-width: 34rem;
+  margin-bottom: 2rem;
+}
+
+.catalogo__titulo {
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+  color: var(--cor-marca);
+}
+
+.catalogo__subtitulo {
+  margin: 0.75rem 0 0;
+  color: var(--cor-texto-suave);
+}
+
+.catalogo__filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.catalogo__busca {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1 1 16rem;
+  max-width: 22rem;
+  padding: 0.5rem 0.875rem;
+  background-color: var(--cor-superficie);
+  border: 1px solid var(--cor-borda);
+  border-radius: 999px;
+}
+
+.catalogo__busca:focus-within {
+  border-color: var(--cor-marca);
+}
+
+.catalogo__busca-icone {
+  font-size: 0.875rem;
+  opacity: 0.7;
+}
+
+.catalogo__busca input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: none;
+  outline: none;
+}
+
+.catalogo__categorias {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.catalogo__chip {
+  padding: 0.4rem 0.875rem;
+  background-color: var(--cor-superficie);
+  color: var(--cor-texto-suave);
+  border: 1px solid var(--cor-borda);
+  border-radius: 999px;
+  font-size: 0.875rem;
+}
+
+.catalogo__chip:hover {
+  color: var(--cor-texto);
+}
+
+.catalogo__chip--ativo {
+  background-color: var(--cor-marca);
+  color: var(--cor-marca-contraste);
+  border-color: var(--cor-marca);
+  font-weight: 600;
+}
+
+.catalogo__aviso {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+  padding: 0.75rem 1rem;
+  background-color: var(--cor-superficie-alt);
+  border: 1px solid var(--cor-borda);
+  border-left: 4px solid var(--cor-marca);
+  border-radius: var(--raio);
+  font-size: 0.9375rem;
+}
+
+.catalogo__aviso button {
+  background: none;
+  border: none;
+  color: var(--cor-marca);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.catalogo__contagem {
+  margin: 0 0 0.875rem;
+  font-size: 0.8125rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--cor-texto-suave);
+}
+
+.catalogo__estado {
+  padding: 3rem 0;
+  text-align: center;
+  color: var(--cor-texto-suave);
+}
+
+.catalogo__grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 1.25rem;
+}
