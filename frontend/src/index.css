@@ -76,3 +76,14 @@ img {
   display: block;
   max-width: 100%;
 }
+
+/* Mantém o rodapé no fim mesmo em páginas curtas. */
+.layout {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.layout > main {
+  flex: 1;
+}

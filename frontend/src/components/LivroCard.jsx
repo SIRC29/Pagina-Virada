@@ -40,7 +40,7 @@ function situacaoDoEstoque(disponivel) {
   }
 }
 
-export default function LivroCard({ livro, onReservar }) {
+export default function LivroCard({ livro, onReservar, autenticado }) {
   const estoque = situacaoDoEstoque(livro.quantidade_disponivel)
   const esgotado = livro.quantidade_disponivel === 0
 
@@ -86,7 +86,11 @@ export default function LivroCard({ livro, onReservar }) {
           disabled={esgotado}
           onClick={() => onReservar(livro)}
         >
-          {esgotado ? 'Sem exemplares' : 'Reservar'}
+          {esgotado
+            ? 'Sem exemplares'
+            : autenticado
+              ? 'Reservar'
+              : 'Entrar para reservar'}
         </button>
       </div>
     </article>

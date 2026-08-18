@@ -1,0 +1,149 @@
+import { useEffect, useState } from 'react'
+import { useAuth } from '../contexts/AuthContext'
+import { useTema } from '../contexts/ThemeContext'
+import './Perfil.css'
+
+/** Aplica a máscara (00) 00000-0000 conforme a pessoa digita. */
+function formatarTelefone(valor) {
+  const digitos = valor.replace(/\D/g, '').slice(0, 11)
+
+  if (digitos.length <= 2) return digitos
+
+  if (digitos.length <= 6) {
+    return `(${digitos.slice(0, 2)}) ${digitos.slice(2)}`
+  }
+
+  if (digitos.length <= 10) {
+    return `(${digitos.slice(0, 2)}) ${digitos.slice(2, 6)}-${digitos.slice(6)}`
+  }
+
+  return `(${digitos.slice(0, 2)}) ${digitos.slice(2, 7)}-${digitos.slice(7)}`
+}
+
+export default function Perfil() {
+  const { usuario, perfil, atualizarPerfil } = useAuth()
+  const { tema } = useTema()
+
+  const [nome, setNome] = useState('')
+  const [telefone, setTelefone] = useState('')
+  const [salvando, setSalvando] = useState(false)
+  const [erro, setErro] = useState('')
+  const [salvo, setSalvo] = useState(false)
+
+  useEffect(() => {
+    if (perfil?.nome) setNome(perfil.nome)
+    if (perfil?.telefone) setTelefone(formatarTelefone(perfil.telefone))
+  }, [perfil])
+
+  async function salvar(evento) {
+    evento.preventDefault()
+
+    setErro('')
+    setSalvo(false)
+    setSalvando(true)
+
+    try {
+      await atualizarPerfil({ nome: nome.trim(), telefone })
+      setSalvo(true)
+    } catch (problema) {
+      setErro(problema.message)
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  if (!perfil) {
+    return <p className="perfil__estado">Carregando seu perfil…</p>
+  }
+
+  return (
+    <main className="perfil">
+      <h1 className="perfil__titulo">Meu perfil</h1>
+
+      <div className="perfil__identidade">
+        {perfil.foto_url ? (
+          <img
+            className="perfil__foto"
+            src={perfil.foto_url}
+            alt={`Foto de ${perfil.nome}`}
+          />
+        ) : (
+          <span className="perfil__foto perfil__foto--letra">
+            {(perfil.nome ?? '?').charAt(0).toUpperCase()}
+          </span>
+        )}
+
+        <div>
+          <p className="perfil__nome">{perfil.nome}</p>
+          <p className="perfil__email">{usuario?.email}</p>
+
+          <span className="perfil__papel">{perfil.role}</span>
+        </div>
+      </div>
+
+      <form className="perfil__formulario" onSubmit={salvar}>
+        <label className="perfil__campo">
+          Nome completo
+          <input
+            type="text"
+            value={nome}
+            onChange={(evento) => setNome(evento.target.value)}
+            required
+            minLength={3}
+            autoComplete="name"
+          />
+        </label>
+
+        <label className="perfil__campo">
+          Telefone
+          <input
+            type="tel"
+            value={telefone}
+            onChange={(evento) =>
+              setTelefone(formatarTelefone(evento.target.value))
+            }
+            placeholder="(00) 00000-0000"
+            autoComplete="tel"
+          />
+
+          <span className="perfil__dica">
+            Usamos para avisar sobre suas reservas no balcão.
+          </span>
+        </label>
+
+        <div className="perfil__campo">
+          E-mail
+          <input type="email" value={usuario?.email ?? ''} disabled />
+
+          <span className="perfil__dica">
+            O e-mail vem da autenticação e não é editado por aqui.
+          </span>
+        </div>
+
+        <div className="perfil__campo">
+          Tema
+          <p className="perfil__tema">
+            Você está usando o tema <strong>{tema}</strong>. Use o botão na
+            barra do topo para alternar — a escolha fica salva na sua conta.
+          </p>
+        </div>
+
+        {erro && (
+          <p className="perfil__mensagem perfil__mensagem--erro" role="alert">
+            {erro}
+          </p>
+        )}
+
+        {salvo && (
+          <p className="perfil__mensagem perfil__mensagem--ok" role="status">
+            Perfil atualizado.
+          </p>
+        )}
+
+        <button type="submit" className="perfil__salvar" disabled={salvando}>
+          {salvando ? 'Salvando…' : 'Salvar alterações'}
+        </button>
+      </form>
+    </main>
+  )
+}

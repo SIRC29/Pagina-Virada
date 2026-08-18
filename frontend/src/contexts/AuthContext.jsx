@@ -110,6 +110,31 @@ export function AuthProvider({ children }) {
     setPerfil(null)
   }
 
+  /**
+   * Atualiza o perfil do próprio usuário.
+   *
+   * Não passamos o id nos dados: o .eq('id', ...) é da sessão, e a policy
+   * de update só aceita quando auth.uid() = id.
+   */
+  async function atualizarPerfil(dados) {
+    const usuarioId = sessao?.user?.id
+
+    if (!usuarioId) throw new Error('Você precisa estar logado.')
+
+    const { data, error } = await supabase
+      .from('profiles')
+      .update({ ...dados, atualizado_em: new Date().toISOString() })
+      .eq('id', usuarioId)
+      .select()
+      .single()
+
+    if (error) throw new Error(traduzirErro(error.message))
+
+    setPerfil(data)
+
+    return data
+  }
+
   const valor = {
     sessao,
     usuario: sessao?.user ?? null,
@@ -120,6 +145,7 @@ export function AuthProvider({ children }) {
     criarConta,
     entrarComGoogle,
     sair,
+    atualizarPerfil,
   }
 
   return <AuthContext.Provider value={valor}>{children}</AuthContext.Provider>

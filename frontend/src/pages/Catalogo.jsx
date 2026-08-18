@@ -13,7 +13,6 @@ export default function Catalogo() {
   const [carregando, setCarregando] = useState(true)
   const [busca, setBusca] = useState('')
   const [categoriaId, setCategoriaId] = useState(null)
-  const [livroSelecionado, setLivroSelecionado] = useState(null)
 
   useEffect(() => {
     let cancelado = false
@@ -34,14 +33,17 @@ export default function Catalogo() {
   }, [busca, categoriaId])
 
   function reservar(livro) {
+    const destino = `/reservar/${livro.id}`
+
     // Sem login não há como gravar a reserva: reservas.usuario_id é
-    // obrigatório e o RLS exige auth.uid() = usuario_id.
+    // obrigatório e o RLS exige auth.uid() = usuario_id. Guardamos o destino
+    // para que a pessoa caia direto no formulário depois de entrar.
     if (!autenticado) {
-      navegar('/login', { state: { de: '/' } })
+      navegar('/login', { state: { de: destino } })
       return
     }
 
-    setLivroSelecionado(livro)
+    navegar(destino)
   }
 
   return (
@@ -92,20 +94,6 @@ export default function Catalogo() {
         </div>
       </section>
 
-      {/* Provisório: a tela de reserva será o próximo passo do projeto. */}
-      {livroSelecionado && (
-        <div className="catalogo__aviso" role="status">
-          <span>
-            Você escolheu <strong>{livroSelecionado.titulo}</strong>. O
-            formulário de reserva será a próxima tela.
-          </span>
-
-          <button type="button" onClick={() => setLivroSelecionado(null)}>
-            Fechar
-          </button>
-        </div>
-      )}
-
       {carregando ? (
         <p className="catalogo__estado">Carregando o acervo…</p>
       ) : livros.length === 0 ? (
@@ -125,6 +113,7 @@ export default function Catalogo() {
                 key={livro.id}
                 livro={livro}
                 onReservar={reservar}
+                autenticado={autenticado}
               />
             ))}
           </div>

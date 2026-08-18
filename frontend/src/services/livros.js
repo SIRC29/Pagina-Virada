@@ -181,3 +181,15 @@ export async function listarLivros({ busca = '', categoriaId = null } = {}) {
 export function nomeCategoria(categoriaId) {
   return CATEGORIAS.find((categoria) => categoria.id === categoriaId)?.nome ?? ''
 }
+
+/**
+ * Busca um livro pelo id, para a tela de reserva.
+ *
+ * TODO: substituir pelo Supabase —
+ *   supabase.from('livros').select('*').eq('id', id).single()
+ */
+export async function obterLivro(id) {
+  await aguardar(200)
+
+  return MOCK_LIVROS.find((livro) => livro.id === Number(id)) ?? null
+}

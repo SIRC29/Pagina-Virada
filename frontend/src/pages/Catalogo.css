@@ -83,29 +83,6 @@
   font-weight: 600;
 }
 
-.catalogo__aviso {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 1.5rem;
-  padding: 0.75rem 1rem;
-  background-color: var(--cor-superficie-alt);
-  border: 1px solid var(--cor-borda);
-  border-left: 4px solid var(--cor-marca);
-  border-radius: var(--raio);
-  font-size: 0.9375rem;
-}
-
-.catalogo__aviso button {
-  background: none;
-  border: none;
-  color: var(--cor-marca);
-  font-weight: 600;
-  text-decoration: underline;
-}
-
 .catalogo__contagem {
   margin: 0 0 0.875rem;
   font-size: 0.8125rem;

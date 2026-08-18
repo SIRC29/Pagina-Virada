@@ -1,0 +1,156 @@
+.minhas {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 4rem;
+}
+
+.minhas__estado {
+  padding: 4rem 1.25rem;
+  text-align: center;
+  color: var(--cor-texto-suave);
+}
+
+.minhas__titulo {
+  font-size: clamp(1.5rem, 5vw, 2rem);
+  color: var(--cor-marca);
+}
+
+.minhas__intro {
+  margin: 0.5rem 0 1.75rem;
+  color: var(--cor-texto-suave);
+}
+
+.minhas__vazio {
+  padding: 3rem 1.25rem;
+  text-align: center;
+  background-color: var(--cor-superficie);
+  border: 1px dashed var(--cor-borda);
+  border-radius: var(--raio);
+  color: var(--cor-texto-suave);
+}
+
+.minhas__botao {
+  display: inline-block;
+  margin-top: 1rem;
+  padding: 0.625rem 1.5rem;
+  background-color: var(--cor-marca);
+  color: var(--cor-marca-contraste);
+  border-radius: var(--raio);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.minhas__lista {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.minhas__item {
+  padding: 1.25rem;
+  background-color: var(--cor-superficie);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+}
+
+.minhas__cabecalho {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.minhas__livro {
+  font-size: 1.125rem;
+}
+
+.minhas__autor {
+  margin: 0.125rem 0 0;
+  font-size: 0.875rem;
+  color: var(--cor-texto-suave);
+}
+
+.minhas__status {
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.minhas__status--reservado {
+  background-color: color-mix(in srgb, var(--cor-sucesso) 15%, transparent);
+  color: var(--cor-sucesso);
+}
+
+.minhas__status--retirado {
+  background-color: color-mix(in srgb, var(--cor-alerta) 18%, transparent);
+  color: var(--cor-alerta);
+}
+
+.minhas__status--devolvido,
+.minhas__status--cancelada {
+  background-color: var(--cor-superficie-alt);
+  color: var(--cor-texto-suave);
+}
+
+.minhas__dados {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.75rem;
+  margin: 1rem 0 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--cor-borda);
+}
+
+.minhas__dados dt {
+  font-size: 0.6875rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--cor-texto-suave);
+}
+
+.minhas__dados dd {
+  margin: 0.125rem 0 0;
+  font-weight: 600;
+}
+
+.minhas__observacao {
+  margin: 1rem 0 0;
+  padding: 0.625rem 0.75rem;
+  background-color: var(--cor-superficie-alt);
+  border-radius: var(--raio);
+  font-size: 0.875rem;
+  color: var(--cor-texto-suave);
+}
+
+.minhas__cancelar {
+  margin-top: 1rem;
+  padding: 0.5rem 1.25rem;
+  background: none;
+  color: var(--cor-texto-suave);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+  font-size: 0.875rem;
+}
+
+.minhas__cancelar:hover:not(:disabled) {
+  color: var(--cor-marca);
+  border-color: var(--cor-marca);
+}
+
+.minhas__cancelar:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+@media (min-width: 760px) {
+  .minhas {
+    padding: 2rem 1.25rem 4rem;
+  }
+}

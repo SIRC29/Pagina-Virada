@@ -1,0 +1,320 @@
+.reserva {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 4rem;
+}
+
+.reserva__estado {
+  padding: 4rem 1.25rem;
+  text-align: center;
+  color: var(--cor-texto-suave);
+}
+
+.reserva__voltar {
+  display: inline-block;
+  margin-bottom: 1.25rem;
+  font-size: 0.875rem;
+  color: var(--cor-texto-suave);
+  text-decoration: none;
+}
+
+.reserva__voltar:hover {
+  color: var(--cor-marca);
+}
+
+.reserva__topo {
+  display: grid;
+  gap: 1rem;
+  margin-bottom: 2rem;
+}
+
+.reserva__subtitulo {
+  margin-bottom: 0.75rem;
+  font-size: 1.125rem;
+  color: var(--cor-marca);
+}
+
+/* ----- livro ----- */
+
+.reserva__livro {
+  padding: 1.25rem;
+  background-color: var(--cor-superficie);
+  border: 1px solid var(--cor-borda);
+  border-left: 4px solid var(--cor-marca);
+  border-radius: var(--raio);
+}
+
+.reserva__livro-categoria {
+  margin: 0;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--cor-marca);
+}
+
+.reserva__livro-titulo {
+  margin: 0.375rem 0;
+  font-size: clamp(1.25rem, 4vw, 1.5rem);
+}
+
+.reserva__livro-autor {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--cor-texto-suave);
+}
+
+.reserva__livro-descricao {
+  margin: 0.875rem 0;
+  font-size: 0.875rem;
+  color: var(--cor-texto-suave);
+}
+
+.reserva__livro-estoque {
+  margin: 0;
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--cor-borda);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* ----- dados do leitor ----- */
+
+.reserva__leitor {
+  padding: 1.25rem;
+  background-color: var(--cor-superficie);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+}
+
+.reserva__dados {
+  margin: 0;
+}
+
+.reserva__dados > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--cor-borda);
+}
+
+.reserva__dados dt {
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--cor-texto-suave);
+}
+
+.reserva__dados dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* ----- campos ----- */
+
+.reserva__campo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin-top: 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.reserva__campo input,
+.reserva__campo textarea {
+  padding: 0.625rem 0.75rem;
+  background-color: var(--cor-fundo);
+  color: var(--cor-texto);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 400;
+  outline: none;
+  resize: vertical;
+}
+
+.reserva__campo input:focus,
+.reserva__campo textarea:focus {
+  border-color: var(--cor-marca);
+}
+
+.reserva__dica {
+  margin: 0.375rem 0 0;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--cor-texto-suave);
+}
+
+.reserva__dica a {
+  color: var(--cor-marca);
+}
+
+/* ----- período ----- */
+
+.reserva__intro {
+  margin: 0 0 1rem;
+  font-size: 0.9375rem;
+  color: var(--cor-texto-suave);
+}
+
+.reserva__confirmacao {
+  margin-top: 1.25rem;
+  padding: 1.25rem;
+  background-color: var(--cor-superficie);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+}
+
+.reserva__selecao {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.reserva__selecao--vazia {
+  color: var(--cor-texto-suave);
+}
+
+.reserva__mensagem {
+  margin: 1rem 0 0;
+  padding: 0.75rem 0.875rem;
+  border-radius: var(--raio);
+  font-size: 0.875rem;
+}
+
+.reserva__mensagem--erro {
+  background-color: color-mix(in srgb, var(--cor-marca) 12%, transparent);
+  color: var(--cor-marca);
+  border: 1px solid color-mix(in srgb, var(--cor-marca) 30%, transparent);
+}
+
+.reserva__enviar {
+  display: inline-block;
+  margin-top: 1rem;
+  padding: 0.75rem 2rem;
+  background-color: var(--cor-marca);
+  color: var(--cor-marca-contraste);
+  border: none;
+  border-radius: var(--raio);
+  font-size: 1rem;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+}
+
+.reserva__enviar:hover:not(:disabled) {
+  background-color: var(--cor-marca-clara);
+}
+
+.reserva__enviar:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ----- comprovante ----- */
+
+.reserva__comprovante {
+  max-width: 30rem;
+  margin: 0 auto;
+  padding: 1.75rem;
+  background-color: var(--cor-superficie);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+  box-shadow: var(--sombra);
+  text-align: center;
+}
+
+.reserva__selo-ok {
+  margin: 0 0 0.75rem;
+  font-weight: 700;
+  color: var(--cor-sucesso);
+}
+
+.reserva__titulo {
+  font-size: clamp(1.375rem, 4vw, 1.75rem);
+  color: var(--cor-marca);
+}
+
+.reserva__protocolo {
+  margin: 0.75rem 0 1.5rem;
+  font-family: var(--fonte-titulo);
+  font-size: clamp(1.75rem, 6vw, 2rem);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--cor-marca);
+}
+
+.reserva__resumo {
+  margin: 0;
+  text-align: left;
+  border-top: 1px solid var(--cor-borda);
+}
+
+.reserva__resumo > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.625rem 0;
+  border-bottom: 1px solid var(--cor-borda);
+}
+
+.reserva__resumo dt {
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--cor-texto-suave);
+}
+
+.reserva__resumo dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.reserva__instrucao {
+  margin: 1.25rem 0;
+  font-size: 0.875rem;
+  color: var(--cor-texto-suave);
+}
+
+.reserva__acoes-comprovante {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.reserva__secundario {
+  display: inline-block;
+  margin-top: 1rem;
+  padding: 0.75rem 1.5rem;
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+  color: var(--cor-texto);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.reserva__secundario:hover {
+  border-color: var(--cor-marca);
+  color: var(--cor-marca);
+}
+
+@media (min-width: 760px) {
+  .reserva {
+    padding: 2rem 1.25rem 4rem;
+  }
+
+  .reserva__topo {
+    grid-template-columns: 1fr 1fr;
+    gap: 1.25rem;
+    align-items: start;
+  }
+}
