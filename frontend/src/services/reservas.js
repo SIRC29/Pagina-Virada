@@ -1,124 +1,119 @@
-import { obterLivro } from './livros'
+import { supabase } from './supabaseClient'
 import { diasDoMes } from '../utils/datas'
 
 /**
- * Reservas (tabela public.reservas).
+ * Reservas (public.reservas).
  *
  * Os contatos ficam gravados na própria reserva, e não apenas no perfil:
  * é o registro que o livreiro consulta no balcão, e preserva o que o
  * cliente informou naquele momento, mesmo que ele mude o telefone depois.
- * A diferença é que agora esses dados vêm da conta, sem redigitação.
  */
 
-/** Só para os protocolos do mock não se repetirem durante os testes. */
-let proximoId = 1000
+/** Descobre o usuário da sessão; as três operações abaixo dependem dele. */
+async function usuarioAtual() {
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser()
 
-/** Reservas criadas durante a sessão, para a tela "Minhas reservas". */
-const RESERVAS_DA_SESSAO = []
+  if (error || !user) throw new Error('Você precisa estar logado.')
+
+  return user
+}
 
 /**
  * Cria a reserva de um título.
  *
- * TODO: substituir pelo Supabase —
- *   supabase.from('reservas').insert({ ... }).select().single()
+ * Enviamos usuario_id da sessão, mas quem garante que ele é legítimo é a
+ * policy de insert: ela exige auth.uid() = usuario_id, então um navegador
+ * adulterado não consegue reservar em nome de outra pessoa.
  *
- * Não enviamos 'status' nem 'usuario_id': os dois têm default no banco
- * (o usuario_id vem de auth.uid()). Mandar o dono pela tela seria confiar
- * em algo que o navegador pode alterar.
+ * Não enviamos status: a coluna tem default no banco.
  */
 export async function criarReserva(dados) {
-  await new Promise((resolve) => setTimeout(resolve, 500))
+  const usuario = await usuarioAtual()
 
-  proximoId += 1
+  const { data, error } = await supabase
+    .from('reservas')
+    .insert({ ...dados, usuario_id: usuario.id })
+    .select()
+    .single()
 
-  const reserva = {
-    id: proximoId,
-    status: 'reservado',
-    ...dados,
+  if (error) {
+    throw new Error(
+      error.message.includes('row-level security')
+        ? 'Não foi possível registrar a reserva nesta conta.'
+        : error.message,
+    )
   }
 
-  RESERVAS_DA_SESSAO.unshift(reserva)
-
-  return reserva
+  return data
 }
 
 /**
  * Reservas do usuário logado.
  *
- * TODO: substituir pelo Supabase —
- *   supabase.from('reservas').select('*, livros(titulo, autor)')
- *           .order('data_retirada', { ascending: false })
- *
- * Não precisamos filtrar por usuário no código: a policy de select já
- * devolve apenas as reservas de auth.uid().
+ * O filtro por usuario_id é necessário mesmo com o RLS: a policy dos
+ * livreiros libera a leitura de todas as reservas, e nesta tela queremos
+ * apenas as da pessoa — inclusive quando ela for bibliotecária.
  */
 export async function listarMinhasReservas() {
-  await new Promise((resolve) => setTimeout(resolve, 300))
+  const usuario = await usuarioAtual()
 
-  // Devolvemos o livro aninhado no mesmo formato do select com join, para a
-  // tela não precisar mudar quando ligarmos no Supabase.
-  return Promise.all(
-    RESERVAS_DA_SESSAO.map(async (reserva) => {
-      const livro = await obterLivro(reserva.livro_id)
+  const { data, error } = await supabase
+    .from('reservas')
+    .select('*, livros(titulo, autor)')
+    .eq('usuario_id', usuario.id)
+    .order('data_retirada', { ascending: false })
 
-      return {
-        ...reserva,
-        livros: livro
-          ? { titulo: livro.titulo, autor: livro.autor }
-          : { titulo: 'Título removido', autor: null },
-      }
-    }),
-  )
+  if (error) throw new Error(error.message)
+
+  return data
 }
 
-/**
- * Cancela uma reserva do próprio usuário.
- *
- * TODO: substituir pelo Supabase —
- *   supabase.from('reservas').update({ status: 'cancelada' }).eq('id', id)
- *
- * Falta criar a policy de update de reservas para o cliente — hoje só
- * existem as de select e insert.
- */
+/** Cancela uma reserva do próprio usuário. */
 export async function cancelarReserva(id) {
-  await new Promise((resolve) => setTimeout(resolve, 300))
+  const { data, error } = await supabase
+    .from('reservas')
+    .update({ status: 'cancelada', atualizado_em: new Date().toISOString() })
+    .eq('id', id)
+    .select()
+    .single()
 
-  const reserva = RESERVAS_DA_SESSAO.find((item) => item.id === id)
+  if (error) throw new Error(error.message)
 
-  if (reserva) reserva.status = 'cancelada'
-
-  return reserva
+  return data
 }
 
 /**
  * Quantos exemplares de um livro estão reservados em cada dia do mês.
  *
- * Devolve apenas contagens, nunca os dados de quem reservou: a policy de
- * select só entrega ao cliente as próprias reservas, e mostrar nome ou
- * telefone de outros leitores seria expor dado pessoal de terceiros.
- *
- * TODO: substituir pela função do banco (veja database/dias_ocupados.sql) —
- *   supabase.rpc('dias_ocupados', {
- *     p_livro_id: livroId, p_inicio: primeiroDia, p_fim: ultimoDia,
- *   })
+ * Vem da função dias_ocupados (database/dias_ocupados.sql), e não de um
+ * select direto: a policy de reservas só entrega ao cliente as próprias
+ * reservas, e mostrar nome ou telefone de outros leitores seria expor dado
+ * pessoal de terceiros. A função devolve apenas contagens por data.
  */
 export async function obterOcupacao(livroId, ano, mes) {
-  await new Promise((resolve) => setTimeout(resolve, 200))
+  const dias = diasDoMes(ano, mes)
+
+  const { data, error } = await supabase.rpc('dias_ocupados', {
+    p_livro_id: Number(livroId),
+    p_inicio: dias[0],
+    p_fim: dias[dias.length - 1],
+  })
+
+  if (error) {
+    throw new Error(
+      error.message.includes('Could not find the function')
+        ? 'A função dias_ocupados não existe no banco. Execute database/dias_ocupados.sql.'
+        : error.message,
+    )
+  }
 
   const ocupacao = {}
 
-  diasDoMes(ano, mes).forEach((dia) => {
-    const numero = Number(dia.slice(-2))
-    const bruto = (numero * 7 + Number(livroId) * 11) % 17
-
-    let reservados = 0
-
-    if (bruto >= 15) reservados = 5
-    else if (bruto >= 12) reservados = 3
-    else if (bruto >= 9) reservados = 2
-    else if (bruto >= 6) reservados = 1
-
-    if (reservados > 0) ocupacao[dia] = reservados
+  data.forEach((linha) => {
+    if (linha.reservados > 0) ocupacao[linha.dia] = linha.reservados
   })
 
   return ocupacao

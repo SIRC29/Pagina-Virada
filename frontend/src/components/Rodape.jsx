@@ -7,7 +7,13 @@ export default function Rodape() {
   const [configuracoes, setConfiguracoes] = useState(null)
 
   useEffect(() => {
-    obterConfiguracoes().then(setConfiguracoes)
+    // Sem configurações o rodapé simplesmente não aparece: é informação de
+    // apoio, e derrubar a página por causa dela seria desproporcional.
+    obterConfiguracoes()
+      .then(setConfiguracoes)
+      .catch((problema) => {
+        console.error('Rodapé sem configurações:', problema.message)
+      })
   }, [])
 
   if (!configuracoes) return null

@@ -1,9 +1,10 @@
-import { nomeCategoria } from '../services/livros'
+import { useState } from 'react'
 import './LivroCard.css'
 
 /**
- * Gera uma cor estável a partir do título, para que cada capa provisória
- * tenha sempre o mesmo tom. As capas reais virão da API do Google Books.
+ * Gera uma cor estável a partir do título, para que a capa desenhada de cada
+ * livro tenha sempre o mesmo tom. Ela só aparece quando o título não tem
+ * capa_url ou quando a imagem da biblioteca externa falha ao carregar.
  */
 function matizDoTitulo(titulo) {
   let soma = 0
@@ -41,6 +42,9 @@ function situacaoDoEstoque(disponivel) {
 }
 
 export default function LivroCard({ livro, onReservar, autenticado }) {
+  // Se a capa da biblioteca externa não carregar, caímos na capa desenhada.
+  const [capaFalhou, setCapaFalhou] = useState(false)
+
   const estoque = situacaoDoEstoque(livro.quantidade_disponivel)
   const esgotado = livro.quantidade_disponivel === 0
 
@@ -50,8 +54,13 @@ export default function LivroCard({ livro, onReservar, autenticado }) {
         className="livro-card__capa"
         style={{ '--matiz': matizDoTitulo(livro.titulo) }}
       >
-        {livro.capa_url ? (
-          <img src={livro.capa_url} alt={`Capa de ${livro.titulo}`} />
+        {livro.capa_url && !capaFalhou ? (
+          <img
+            src={livro.capa_url}
+            alt={`Capa de ${livro.titulo}`}
+            loading="lazy"
+            onError={() => setCapaFalhou(true)}
+          />
         ) : (
           <div className="livro-card__capa-provisoria">
             <span className="livro-card__capa-titulo">{livro.titulo}</span>
@@ -65,13 +74,13 @@ export default function LivroCard({ livro, onReservar, autenticado }) {
       </div>
 
       <div className="livro-card__corpo">
-        <p className="livro-card__categoria">{nomeCategoria(livro.categoria_id)}</p>
+        <p className="livro-card__categoria">{livro.categorias?.nome}</p>
 
         <h3 className="livro-card__titulo">{livro.titulo}</h3>
 
         <p className="livro-card__autor">
-          {/* autor e editora são nulos no banco, então montamos a linha só com o que existe */}
-          {[livro.autor, livro.editora].filter(Boolean).join(' · ')}
+          {/* autor e ano são nulos no banco, então montamos a linha só com o que existe */}
+          {[livro.autor, livro.ano_publicacao].filter(Boolean).join(' · ')}
         </p>
 
         <p className="livro-card__descricao">{livro.descricao}</p>

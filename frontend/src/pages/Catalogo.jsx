@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useAuth } from '../contexts/AuthContext'
 import LivroCard from '../components/LivroCard'
-import { CATEGORIAS, listarLivros } from '../services/livros'
+import { useAuth } from '../contexts/AuthContext'
+import { listarCategorias, listarLivros } from '../services/livros'
 import './Catalogo.css'
 
 export default function Catalogo() {
@@ -10,22 +10,37 @@ export default function Catalogo() {
   const navegar = useNavigate()
 
   const [livros, setLivros] = useState([])
+  const [categorias, setCategorias] = useState([])
   const [carregando, setCarregando] = useState(true)
+  const [erro, setErro] = useState('')
   const [busca, setBusca] = useState('')
   const [categoriaId, setCategoriaId] = useState(null)
+
+  useEffect(() => {
+    listarCategorias()
+      .then(setCategorias)
+      .catch((problema) => setErro(problema.message))
+  }, [])
 
   useEffect(() => {
     let cancelado = false
 
     setCarregando(true)
 
-    listarLivros({ busca, categoriaId }).then((resultado) => {
-      // Evita atualizar o estado se o componente já saiu da tela.
-      if (cancelado) return
+    listarLivros({ busca, categoriaId })
+      .then((resultado) => {
+        // Evita atualizar o estado se o componente já saiu da tela.
+        if (cancelado) return
 
-      setLivros(resultado)
-      setCarregando(false)
-    })
+        setLivros(resultado)
+        setErro('')
+      })
+      .catch((problema) => {
+        if (!cancelado) setErro(problema.message)
+      })
+      .finally(() => {
+        if (!cancelado) setCarregando(false)
+      })
 
     return () => {
       cancelado = true
@@ -81,7 +96,7 @@ export default function Catalogo() {
             Todas
           </button>
 
-          {CATEGORIAS.map((categoria) => (
+          {categorias.map((categoria) => (
             <button
               key={categoria.id}
               type="button"
@@ -94,11 +109,19 @@ export default function Catalogo() {
         </div>
       </section>
 
+      {erro && (
+        <p className="catalogo__erro" role="alert">
+          {erro}
+        </p>
+      )}
+
       {carregando ? (
         <p className="catalogo__estado">Carregando o acervo…</p>
       ) : livros.length === 0 ? (
         <p className="catalogo__estado">
-          Nenhum livro encontrado para essa busca.
+          {busca || categoriaId
+            ? 'Nenhum livro encontrado para essa busca.'
+            : 'O acervo ainda está vazio.'}
         </p>
       ) : (
         <>

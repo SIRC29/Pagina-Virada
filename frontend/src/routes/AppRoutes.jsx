@@ -1,10 +1,12 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import Layout from '../components/Layout'
 import Catalogo from '../pages/Catalogo'
+import Importar from '../pages/Importar'
 import Login from '../pages/Login'
 import MinhasReservas from '../pages/MinhasReservas'
 import Perfil from '../pages/Perfil'
 import Reserva from '../pages/Reserva'
+import RotaPorPapel from './RotaPorPapel'
 import RotaProtegida from './RotaProtegida'
 
 /**
@@ -26,6 +28,12 @@ export default function AppRoutes() {
           <Route path="/reservar/:livroId" element={<Reserva />} />
           <Route path="/minhas-reservas" element={<MinhasReservas />} />
           <Route path="/perfil" element={<Perfil />} />
+        </Route>
+
+        <Route
+          element={<RotaPorPapel papeis={['bibliotecario', 'administrador']} />}
+        >
+          <Route path="/importar" element={<Importar />} />
         </Route>
       </Route>
 

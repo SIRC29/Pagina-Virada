@@ -318,3 +318,12 @@
     align-items: start;
   }
 }
+
+.reserva__capa {
+  width: 6.5rem;
+  height: 9.5rem;
+  margin-bottom: 0.875rem;
+  object-fit: cover;
+  border-radius: 4px;
+  box-shadow: var(--sombra);
+}

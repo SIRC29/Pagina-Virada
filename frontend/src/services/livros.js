@@ -1,195 +1,110 @@
+import { supabase } from './supabaseClient'
+
 /**
- * Camada de acesso aos dados do catálogo.
+ * Catálogo — tabelas public.livros e public.categorias.
  *
- * Os dados abaixo são de exemplo (mock), mas os nomes dos campos são
- * exatamente os das colunas da tabela public.livros no Supabase. Assim,
- * quando trocarmos o mock pelas consultas reais, os componentes de tela
- * não precisarão de nenhuma alteração.
- *
- * Colunas de livros que existem no banco e o card ainda não usa:
- * google_books_id, isbn, criado_em, atualizado_em.
+ * A leitura é pública: as policies liberam select para anon e authenticated
+ * quando ativo = true, então a vitrine funciona sem login. A escrita é
+ * restrita a bibliotecário e administrador pela policy de insert.
  */
 
-export const CATEGORIAS = [
-  { id: 1, nome: 'Romance' },
-  { id: 2, nome: 'Clássicos' },
-  { id: 3, nome: 'Mistério' },
-  { id: 4, nome: 'Fantasia' },
-  { id: 5, nome: 'Poesia' },
-]
+/** O select do catálogo já traz o nome da categoria junto, sem consulta extra. */
+const CAMPOS = '*, categorias(nome)'
 
-const MOCK_LIVROS = [
-  {
-    id: 1,
-    titulo: 'Dom Casmurro',
-    autor: 'Machado de Assis',
-    editora: 'Penguin-Companhia',
-    categoria_id: 2,
-    descricao:
-      'Bentinho revisita a juventude e o casamento com Capitu, entre lembranças e desconfianças.',
-    capa_url: null,
-    quantidade_total: 5,
-    quantidade_disponivel: 3,
-    lancamento: false,
-    ativo: true,
-  },
-  {
-    id: 2,
-    titulo: 'Memórias Póstumas de Brás Cubas',
-    autor: 'Machado de Assis',
-    editora: 'Penguin-Companhia',
-    categoria_id: 2,
-    descricao:
-      'Um defunto autor narra a própria vida com ironia, sem pressa e sem compromisso com a vaidade.',
-    capa_url: null,
-    quantidade_total: 4,
-    quantidade_disponivel: 0,
-    lancamento: false,
-    ativo: true,
-  },
-  {
-    id: 3,
-    titulo: 'Capitães da Areia',
-    autor: 'Jorge Amado',
-    editora: 'Companhia das Letras',
-    categoria_id: 1,
-    descricao:
-      'Um grupo de meninos vive nas ruas e nos areais de Salvador, entre amizade e sobrevivência.',
-    capa_url: null,
-    quantidade_total: 6,
-    quantidade_disponivel: 6,
-    lancamento: false,
-    ativo: true,
-  },
-  {
-    id: 4,
-    titulo: 'A Hora da Estrela',
-    autor: 'Clarice Lispector',
-    editora: 'Rocco',
-    categoria_id: 1,
-    descricao:
-      'A história de Macabéa, moça nordestina no Rio de Janeiro, contada por um narrador inquieto.',
-    capa_url: null,
-    quantidade_total: 3,
-    quantidade_disponivel: 1,
-    lancamento: false,
-    ativo: true,
-  },
-  {
-    id: 5,
-    titulo: 'Vidas Secas',
-    autor: 'Graciliano Ramos',
-    editora: 'Record',
-    categoria_id: 2,
-    descricao:
-      'Fabiano e sua família atravessam a seca do sertão em busca de um lugar onde ficar.',
-    capa_url: null,
-    quantidade_total: 4,
-    quantidade_disponivel: 2,
-    lancamento: false,
-    ativo: true,
-  },
-  {
-    id: 6,
-    titulo: 'Grande Sertão: Veredas',
-    autor: 'João Guimarães Rosa',
-    editora: 'Companhia das Letras',
-    categoria_id: 2,
-    descricao:
-      'Riobaldo narra sua travessia pelo sertão, as guerras de jagunços e o pacto que o assombra.',
-    capa_url: null,
-    quantidade_total: 2,
-    quantidade_disponivel: 1,
-    lancamento: false,
-    ativo: true,
-  },
-  {
-    id: 7,
-    titulo: 'Torto Arado',
-    autor: 'Itamar Vieira Junior',
-    editora: 'Todavia',
-    categoria_id: 1,
-    descricao:
-      'Duas irmãs crescem numa comunidade de trabalhadores da terra, entre silêncio e herança.',
-    capa_url: null,
-    quantidade_total: 8,
-    quantidade_disponivel: 8,
-    lancamento: true,
-    ativo: true,
-  },
-  {
-    id: 8,
-    titulo: 'O Alienista',
-    autor: 'Machado de Assis',
-    editora: 'Martin Claret',
-    categoria_id: 3,
-    descricao:
-      'Um médico decide internar os loucos de Itaguaí e acaba redefinindo o que é a sanidade.',
-    capa_url: null,
-    quantidade_total: 5,
-    quantidade_disponivel: 4,
-    lancamento: false,
-    ativo: true,
-  },
-  {
-    id: 9,
-    titulo: 'Antologia Poética',
-    autor: 'Carlos Drummond de Andrade',
-    editora: 'Companhia das Letras',
-    categoria_id: 5,
-    descricao:
-      'Reunião de poemas que atravessam o cotidiano, a política e a memória de Itabira.',
-    capa_url: null,
-    quantidade_total: 3,
-    quantidade_disponivel: 2,
-    lancamento: false,
-    ativo: true,
-  },
-]
-
-/** Simula a latência de uma requisição, para exercitarmos o estado de carregando. */
-function aguardar(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms))
+/**
+ * O PostgREST usa vírgula e parênteses como sintaxe no filtro .or(),
+ * então limpamos o que o leitor digitar antes de montar a busca.
+ */
+function limparTermo(termo) {
+  return termo.replace(/[,()*]/g, ' ').trim()
 }
 
-/**
- * Lista os livros do catálogo, aplicando busca por texto e filtro de categoria.
- *
- * TODO: substituir pelo Supabase —
- *   supabase.from('livros').select('*, categorias(nome)').eq('ativo', true)
- */
+export async function listarCategorias() {
+  const { data, error } = await supabase
+    .from('categorias')
+    .select('id, nome')
+    .eq('ativo', true)
+    .order('nome')
+
+  if (error) throw new Error(error.message)
+
+  return data
+}
+
 export async function listarLivros({ busca = '', categoriaId = null } = {}) {
-  await aguardar(300)
+  let consulta = supabase.from('livros').select(CAMPOS).eq('ativo', true)
 
-  const termo = busca.trim().toLowerCase()
+  if (categoriaId) {
+    consulta = consulta.eq('categoria_id', categoriaId)
+  }
 
-  return MOCK_LIVROS.filter((livro) => {
-    if (!livro.ativo) return false
+  const termo = limparTermo(busca)
 
-    if (categoriaId && livro.categoria_id !== categoriaId) return false
+  if (termo) {
+    consulta = consulta.or(`titulo.ilike.%${termo}%,autor.ilike.%${termo}%`)
+  }
 
-    if (!termo) return true
+  const { data, error } = await consulta.order('titulo')
 
-    return (
-      livro.titulo.toLowerCase().includes(termo) ||
-      (livro.autor ?? '').toLowerCase().includes(termo)
-    )
-  })
+  if (error) throw new Error(error.message)
+
+  return data
 }
 
-/** Devolve o nome da categoria a partir do id. */
-export function nomeCategoria(categoriaId) {
-  return CATEGORIAS.find((categoria) => categoria.id === categoriaId)?.nome ?? ''
+export async function obterLivro(id) {
+  const { data, error } = await supabase
+    .from('livros')
+    .select(CAMPOS)
+    .eq('id', id)
+    .eq('ativo', true)
+    .maybeSingle()
+
+  if (error) throw new Error(error.message)
+
+  return data
 }
 
 /**
- * Busca um livro pelo id, para a tela de reserva.
+ * Acrescenta ao acervo um título vindo da biblioteca externa.
  *
- * TODO: substituir pelo Supabase —
- *   supabase.from('livros').select('*').eq('id', id).single()
+ * Quem barra um cliente que tente inserir é a policy do banco, não esta
+ * função: o erro volta como "new row violates row-level security policy".
  */
-export async function obterLivro(id) {
-  await aguardar(200)
+export async function adicionarLivro(dados) {
+  // O ISBN evita o caso mais comum de duplicata; o título cobre o resto.
+  const { data: existentes, error: erroBusca } = await supabase
+    .from('livros')
+    .select('id')
+    .or(
+      dados.isbn
+        ? `isbn.eq.${dados.isbn},titulo.eq.${limparTermo(dados.titulo)}`
+        : `titulo.eq.${limparTermo(dados.titulo)}`,
+    )
+    .limit(1)
 
-  return MOCK_LIVROS.find((livro) => livro.id === Number(id)) ?? null
+  if (erroBusca) throw new Error(erroBusca.message)
+
+  if (existentes.length > 0) {
+    throw new Error('Este título já está no acervo.')
+  }
+
+  const { data, error } = await supabase
+    .from('livros')
+    .insert({
+      ...dados,
+      quantidade_disponivel: dados.quantidade_total,
+      ativo: true,
+    })
+    .select(CAMPOS)
+    .single()
+
+  if (error) {
+    throw new Error(
+      error.message.includes('row-level security')
+        ? 'Sua conta não tem permissão para cadastrar livros.'
+        : error.message,
+    )
+  }
+
+  return data
 }

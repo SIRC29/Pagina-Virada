@@ -31,6 +31,9 @@ export default function Navbar() {
           { para: '/perfil', rotulo: 'Perfil' },
         ]
       : []),
+    ...(perfil?.role === 'bibliotecario' || perfil?.role === 'administrador'
+      ? [{ para: '/importar', rotulo: 'Importar' }]
+      : []),
   ]
 
   return (

@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import Calendario from '../components/Calendario'
 import { useAuth } from '../contexts/AuthContext'
 import { obterConfiguracoes } from '../services/configuracoes'
-import { nomeCategoria, obterLivro } from '../services/livros'
+import { obterLivro } from '../services/livros'
 import { criarReserva, obterOcupacao } from '../services/reservas'
 import { formatarData, formatarDiaEMes } from '../utils/datas'
 import './Reserva.css'
@@ -44,26 +44,35 @@ export default function Reserva() {
   const [observacao, setObservacao] = useState('')
 
   const [erro, setErro] = useState('')
+  const [erroCarregamento, setErroCarregamento] = useState('')
+  const [erroOcupacao, setErroOcupacao] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [comprovante, setComprovante] = useState(null)
 
   useEffect(() => {
-    Promise.all([obterLivro(livroId), obterConfiguracoes()]).then(
-      ([livroEncontrado, config]) => {
+    Promise.all([obterLivro(livroId), obterConfiguracoes()])
+      .then(([livroEncontrado, config]) => {
         setLivro(livroEncontrado)
         setConfiguracoes(config)
-        setCarregando(false)
-      },
-    )
+      })
+      .catch((problema) => setErroCarregamento(problema.message))
+      .finally(() => setCarregando(false))
   }, [livroId])
 
   // Recarrega a ocupação a cada mês visitado no calendário.
   useEffect(() => {
     let cancelado = false
 
-    obterOcupacao(livroId, ano, mes).then((resultado) => {
-      if (!cancelado) setOcupacao(resultado)
-    })
+    obterOcupacao(livroId, ano, mes)
+      .then((resultado) => {
+        if (cancelado) return
+
+        setOcupacao(resultado)
+        setErroOcupacao('')
+      })
+      .catch((problema) => {
+        if (!cancelado) setErroOcupacao(problema.message)
+      })
 
     return () => {
       cancelado = true
@@ -78,10 +87,10 @@ export default function Reserva() {
     return <p className="reserva__estado">Carregando…</p>
   }
 
-  if (!livro) {
+  if (erroCarregamento || !livro) {
     return (
       <div className="reserva__estado">
-        <p>Não encontramos esse título no catálogo.</p>
+        <p>{erroCarregamento || 'Não encontramos esse título no catálogo.'}</p>
 
         <Link to="/">Voltar para a vitrine</Link>
       </div>
@@ -232,9 +241,15 @@ export default function Reserva() {
 
       <div className="reserva__topo">
         <aside className="reserva__livro">
-          <p className="reserva__livro-categoria">
-            {nomeCategoria(livro.categoria_id)}
-          </p>
+          {livro.capa_url && (
+            <img
+              className="reserva__capa"
+              src={livro.capa_url}
+              alt={`Capa de ${livro.titulo}`}
+            />
+          )}
+
+          <p className="reserva__livro-categoria">{livro.categorias?.nome}</p>
 
           <h1 className="reserva__livro-titulo">{livro.titulo}</h1>
 
@@ -309,6 +324,12 @@ export default function Reserva() {
         {!configuracoes.reservas_ativas && (
           <p className="reserva__mensagem reserva__mensagem--erro">
             As reservas estão temporariamente suspensas pela livraria.
+          </p>
+        )}
+
+        {erroOcupacao && (
+          <p className="reserva__mensagem reserva__mensagem--erro" role="alert">
+            {erroOcupacao}
           </p>
         )}
 
