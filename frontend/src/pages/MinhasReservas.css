@@ -1,156 +1,199 @@
+/* =========================================================
+   MINHAS RESERVAS
+   ========================================================= */
+
 .minhas {
-  max-width: 800px;
-  margin: 0 auto;
-  padding: 1.5rem 1rem 4rem;
+  padding: 44px 0 96px;
 }
 
-.minhas__estado {
-  padding: 4rem 1.25rem;
-  text-align: center;
-  color: var(--cor-texto-suave);
-}
-
-.minhas__titulo {
-  font-size: clamp(1.5rem, 5vw, 2rem);
-  color: var(--cor-marca);
+.minhas__topo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 30px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--borda);
 }
 
 .minhas__intro {
-  margin: 0.5rem 0 1.75rem;
-  color: var(--cor-texto-suave);
-}
-
-.minhas__vazio {
-  padding: 3rem 1.25rem;
-  text-align: center;
-  background-color: var(--cor-superficie);
-  border: 1px dashed var(--cor-borda);
-  border-radius: var(--raio);
-  color: var(--cor-texto-suave);
-}
-
-.minhas__botao {
-  display: inline-block;
-  margin-top: 1rem;
-  padding: 0.625rem 1.5rem;
-  background-color: var(--cor-marca);
-  color: var(--cor-marca-contraste);
-  border-radius: var(--raio);
-  font-weight: 600;
-  text-decoration: none;
+  max-width: 56ch;
 }
 
 .minhas__lista {
-  display: grid;
-  gap: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.minhas__item {
-  padding: 1.25rem;
-  background-color: var(--cor-superficie);
-  border: 1px solid var(--cor-borda);
-  border-radius: var(--raio);
+.minhas__esqueleto {
+  height: 210px;
 }
 
-.minhas__cabecalho {
+/* ---------------------------------------------------------------- ITEM */
+
+.reserva-item {
   display: flex;
-  flex-wrap: wrap;
+  gap: 22px;
+  padding: 22px;
+  background: var(--papel-alto);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-g);
+  transition:
+    border-color var(--transicao),
+    box-shadow var(--transicao);
+}
+
+.reserva-item:hover {
+  border-color: var(--borda-forte);
+  box-shadow: var(--sombra-2);
+}
+
+.reserva-item__capa {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 96px;
+  flex-shrink: 0;
+  aspect-ratio: 2 / 3;
+  border-radius: 3px 8px 8px 3px;
+  overflow: hidden;
+  background: var(--papel-baixo);
+  box-shadow: var(--sombra-2);
+  font-size: 1.8rem;
+}
+
+.reserva-item__capa img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.reserva-item__corpo {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+}
+
+.reserva-item__cabecalho {
+  display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 14px;
+  flex-wrap: wrap;
 }
 
-.minhas__livro {
-  font-size: 1.125rem;
+.reserva-item__livro {
+  font-size: 1.28rem;
 }
 
-.minhas__autor {
-  margin: 0.125rem 0 0;
-  font-size: 0.875rem;
-  color: var(--cor-texto-suave);
+.reserva-item__autor {
+  font-size: 0.86rem;
+  margin-top: 2px;
 }
 
-.minhas__status {
-  padding: 0.25rem 0.75rem;
-  border-radius: 999px;
-  font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  white-space: nowrap;
+.reserva-item__explicacao {
+  font-size: 0.85rem;
+  color: var(--tinta-media);
 }
 
-.minhas__status--reservado {
-  background-color: color-mix(in srgb, var(--cor-sucesso) 15%, transparent);
-  color: var(--cor-sucesso);
-}
-
-.minhas__status--retirado {
-  background-color: color-mix(in srgb, var(--cor-alerta) 18%, transparent);
-  color: var(--cor-alerta);
-}
-
-.minhas__status--devolvido,
-.minhas__status--cancelada {
-  background-color: var(--cor-superficie-alt);
-  color: var(--cor-texto-suave);
-}
-
-.minhas__dados {
+.reserva-item__dados {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
-  gap: 0.75rem;
-  margin: 1rem 0 0;
-  padding-top: 1rem;
-  border-top: 1px solid var(--cor-borda);
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 14px 20px;
+  margin: 4px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--borda);
 }
 
-.minhas__dados dt {
-  font-size: 0.6875rem;
-  letter-spacing: 0.04em;
+.reserva-item__dados dt {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.11em;
   text-transform: uppercase;
-  color: var(--cor-texto-suave);
+  color: var(--tinta-suave);
 }
 
-.minhas__dados dd {
-  margin: 0.125rem 0 0;
+.reserva-item__dados dd {
+  margin: 3px 0 0;
+  font-size: 0.94rem;
   font-weight: 600;
 }
 
-.minhas__observacao {
-  margin: 1rem 0 0;
-  padding: 0.625rem 0.75rem;
-  background-color: var(--cor-superficie-alt);
-  border-radius: var(--raio);
-  font-size: 0.875rem;
-  color: var(--cor-texto-suave);
+.reserva-item__codigo {
+  font-family: ui-monospace, "SF Mono", "Cascadia Code", monospace;
+  letter-spacing: 0.04em;
+  color: var(--vinho);
 }
 
-.minhas__cancelar {
-  margin-top: 1rem;
-  padding: 0.5rem 1.25rem;
-  background: none;
-  color: var(--cor-texto-suave);
-  border: 1px solid var(--cor-borda);
-  border-radius: var(--raio);
-  font-size: 0.875rem;
+.reserva-item__aberto {
+  color: var(--alerta);
 }
 
-.minhas__cancelar:hover:not(:disabled) {
-  color: var(--cor-marca);
-  border-color: var(--cor-marca);
+.reserva-item__observacao {
+  padding: 10px 14px;
+  border-left: 3px solid var(--borda-forte);
+  font-size: 0.86rem;
+  font-style: italic;
+  color: var(--tinta-media);
 }
 
-.minhas__cancelar:disabled {
+.reserva-item__cancelar {
+  align-self: flex-start;
+  padding: 9px 18px;
+  font-size: 0.85rem;
+}
+
+.reserva-item__cancelar:hover:not(:disabled) {
+  border-color: var(--erro);
+  color: var(--erro);
+}
+
+/* ---------------------------------------------------------------- VAZIO */
+
+.minhas__vazio {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 72px 24px;
+  text-align: center;
+  background: var(--papel-alto);
+  border: 1px dashed var(--borda-forte);
+  border-radius: var(--raio-g);
+}
+
+.minhas__vazio-icone {
+  font-size: 2.4rem;
   opacity: 0.6;
-  cursor: not-allowed;
 }
 
-@media (min-width: 760px) {
-  .minhas {
-    padding: 2rem 1.25rem 4rem;
+.minhas__vazio .botao {
+  margin-top: 8px;
+}
+
+/* ---------------------------------------------------------------- MOBILE */
+
+@media (max-width: 640px) {
+  .reserva-item {
+    flex-direction: column;
+    gap: 16px;
+    padding: 18px;
+  }
+
+  .reserva-item__capa {
+    width: 84px;
+  }
+
+  .reserva-item__dados {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .reserva-item__cancelar {
+    width: 100%;
   }
 }

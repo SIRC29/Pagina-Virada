@@ -1,11 +1,21 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import Calendario from '../components/Calendario'
 import { useAuth } from '../contexts/AuthContext'
 import { obterConfiguracoes } from '../services/configuracoes'
 import { obterLivro } from '../services/livros'
-import { criarReserva, obterOcupacao } from '../services/reservas'
-import { formatarData, formatarDiaEMes } from '../utils/datas'
+import { criarReserva, obterAgenda } from '../services/reservas'
+import { diasDoMes, formatarData, formatarDiaEMes } from '../utils/datas'
+import { formatarMoeda } from '../utils/moeda'
+import {
+  ROTULO_PAGAMENTO,
+  calcularValores,
+  diasParaLancamento,
+  emPrevenda,
+  formasDisponiveis,
+  janelaDeRetirada,
+  precoVigente,
+} from '../utils/venda'
 import './Reserva.css'
 
 /** Aplica a máscara (00) 00000-0000 conforme a pessoa digita. */
@@ -33,19 +43,19 @@ export default function Reserva() {
   const [configuracoes, setConfiguracoes] = useState(null)
   const [carregando, setCarregando] = useState(true)
 
-  const agora = new Date()
-  const [ano, setAno] = useState(agora.getFullYear())
-  const [mes, setMes] = useState(agora.getMonth())
-  const [ocupacao, setOcupacao] = useState({})
-
-  const [inicio, setInicio] = useState(null)
-  const [fim, setFim] = useState(null)
+  const [quantidade, setQuantidade] = useState(1)
+  const [forma, setForma] = useState('sinal')
+  const [dataRetirada, setDataRetirada] = useState(null)
   const [telefone, setTelefone] = useState('')
   const [observacao, setObservacao] = useState('')
 
+  const [ano, setAno] = useState(new Date().getFullYear())
+  const [mes, setMes] = useState(new Date().getMonth())
+  const [agenda, setAgenda] = useState({})
+
   const [erro, setErro] = useState('')
   const [erroCarregamento, setErroCarregamento] = useState('')
-  const [erroOcupacao, setErroOcupacao] = useState('')
+  const [erroAgenda, setErroAgenda] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [comprovante, setComprovante] = useState(null)
 
@@ -54,336 +64,642 @@ export default function Reserva() {
       .then(([livroEncontrado, config]) => {
         setLivro(livroEncontrado)
         setConfiguracoes(config)
+
+        if (livroEncontrado) {
+          // O calendário abre no mês em que a retirada já é possível, e não
+          // no mês corrente: numa pré-venda de outubro, abrir em agosto
+          // mostraria uma grade inteira de dias bloqueados.
+          const janela = janelaDeRetirada(livroEncontrado, config)
+          const [anoJanela, mesJanela] = janela.minimo.split('-')
+
+          setAno(Number(anoJanela))
+          setMes(Number(mesJanela) - 1)
+
+          // Pronta-entrega aceita pagar no balcão; pré-venda, não.
+          if (!emPrevenda(livroEncontrado)) setForma('na_retirada')
+        }
       })
       .catch((problema) => setErroCarregamento(problema.message))
       .finally(() => setCarregando(false))
   }, [livroId])
 
-  // Recarrega a ocupação a cada mês visitado no calendário.
-  useEffect(() => {
-    let cancelado = false
-
-    obterOcupacao(livroId, ano, mes)
-      .then((resultado) => {
-        if (cancelado) return
-
-        setOcupacao(resultado)
-        setErroOcupacao('')
-      })
-      .catch((problema) => {
-        if (!cancelado) setErroOcupacao(problema.message)
-      })
-
-    return () => {
-      cancelado = true
-    }
-  }, [livroId, ano, mes])
-
+  // O telefone do perfil entra no campo assim que o perfil chega.
   useEffect(() => {
     if (perfil?.telefone) setTelefone(formatarTelefone(perfil.telefone))
-  }, [perfil])
+  }, [perfil?.telefone])
+
+  // A agenda é buscada por mês visível: trocar de mês pede a contagem nova.
+  useEffect(() => {
+    const dias = diasDoMes(ano, mes)
+
+    obterAgenda(dias[0], dias[dias.length - 1])
+      .then((resultado) => {
+        setAgenda(resultado)
+        setErroAgenda('')
+      })
+      .catch((problema) => setErroAgenda(problema.message))
+  }, [ano, mes])
+
+  const janela = useMemo(
+    () => (livro ? janelaDeRetirada(livro, configuracoes) : null),
+    [livro, configuracoes],
+  )
+
+  const valores = useMemo(
+    () =>
+      livro
+        ? calcularValores({ livro, quantidade, forma, configuracoes })
+        : null,
+    [livro, quantidade, forma, configuracoes],
+  )
 
   if (carregando) {
-    return <p className="reserva__estado">Carregando…</p>
-  }
-
-  if (erroCarregamento || !livro) {
     return (
-      <div className="reserva__estado">
-        <p>{erroCarregamento || 'Não encontramos esse título no catálogo.'}</p>
-
-        <Link to="/">Voltar para a vitrine</Link>
-      </div>
+      <main className="container reserva">
+        <div className="carregando-bloco reserva__esqueleto" />
+      </main>
     )
   }
 
-  const esgotado = livro.quantidade_disponivel === 0
-  const bloqueado = esgotado || !configuracoes.reservas_ativas
-  const telefoneNoPerfil = Boolean(perfil?.telefone)
+  if (erroCarregamento) {
+    return (
+      <main className="container reserva reserva--aviso">
+        <p className="aviso aviso--erro" role="alert">
+          {erroCarregamento}
+        </p>
 
-  function selecionar(novoInicio, novoFim) {
-    setInicio(novoInicio)
-    setFim(novoFim)
+        <Link to="/" className="botao botao--contorno">
+          Voltar para a vitrine
+        </Link>
+      </main>
+    )
+  }
+
+  if (!livro) {
+    return (
+      <main className="container reserva reserva--aviso">
+        <h1 className="titulo-pagina">Título não encontrado</h1>
+
+        <p className="texto-suave">
+          Este livro pode ter saído da vitrine enquanto você navegava.
+        </p>
+
+        <Link to="/" className="botao botao--primario">
+          Voltar para a vitrine
+        </Link>
+      </main>
+    )
+  }
+
+  if (comprovante) {
+    return (
+      <Comprovante
+        reserva={comprovante}
+        livro={livro}
+        configuracoes={configuracoes}
+      />
+    )
+  }
+
+  const preVenda = emPrevenda(livro)
+  const preco = precoVigente(livro)
+  const maximo = Math.min(10, livro.quantidade_disponivel)
+  const reservasSuspensas = configuracoes && !configuracoes.reservas_ativas
+
+  const nome = perfil?.nome ?? ''
+  const email = usuario?.email ?? ''
+
+  async function enviar(evento) {
+    evento.preventDefault()
     setErro('')
-  }
 
-  function mudarMes(novoAno, novoMes) {
-    setAno(novoAno)
-    setMes(novoMes)
-  }
-
-  function validar() {
-    if (!configuracoes.reservas_ativas) {
-      return 'As reservas estão temporariamente suspensas.'
-    }
-
-    if (esgotado) {
-      return 'Este título está sem exemplares disponíveis no momento.'
-    }
-
-    if (!inicio || !fim) {
-      return 'Escolha o período no calendário abaixo.'
-    }
-
-    if (telefone.replace(/\D/g, '').length < 10) {
-      return 'Informe um telefone com DDD para contato.'
-    }
-
-    return ''
-  }
-
-  async function confirmar() {
-    const problema = validar()
-
-    if (problema) {
-      setErro(problema)
+    if (!dataRetirada) {
+      setErro('Escolha o dia da retirada no calendário.')
       return
     }
 
-    setErro('')
+    const telefoneLimpo = telefone.replace(/\D/g, '')
+
+    if (telefoneLimpo.length < 10) {
+      setErro('Informe um telefone com DDD para a livraria falar com você.')
+      return
+    }
+
     setEnviando(true)
 
     try {
-      // Guarda o telefone no perfil para as próximas reservas não perguntarem.
-      if (!telefoneNoPerfil) {
-        await atualizarPerfil({ telefone })
+      // O telefone fica guardado no perfil para não ser pedido de novo na
+      // próxima compra — mas continua copiado para dentro da reserva.
+      if (perfil && perfil.telefone !== telefoneLimpo) {
+        await atualizarPerfil({ telefone: telefoneLimpo })
       }
 
       const reserva = await criarReserva({
         livro_id: livro.id,
-        nome_contato: perfil?.nome ?? '',
-        email_contato: usuario?.email ?? '',
-        telefone_contato: telefone,
-        data_retirada: inicio,
-        data_devolucao: fim,
+        data_retirada: dataRetirada,
+        quantidade,
+        preco_unitario: valores.unitario,
+        valor_total: valores.total,
+        valor_sinal: valores.sinal,
+        forma_pagamento: forma,
+        nome_contato: nome,
+        email_contato: email,
+        telefone_contato: telefoneLimpo,
         observacao: observacao.trim() || null,
       })
 
       setComprovante(reserva)
-    } catch (problemaAoSalvar) {
-      setErro(problemaAoSalvar.message)
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    } catch (problema) {
+      setErro(problema.message)
     } finally {
       setEnviando(false)
     }
   }
 
-  // ---------- comprovante ----------
-
-  if (comprovante) {
-    return (
-      <main className="reserva">
-        <div className="reserva__comprovante">
-          <p className="reserva__selo-ok">✓ Reserva confirmada</p>
-
-          <h1 className="reserva__titulo">Guarde este protocolo</h1>
-
-          <p className="reserva__protocolo">
-            Nº {String(comprovante.id).padStart(6, '0')}
-          </p>
-
-          <dl className="reserva__resumo">
-            <div>
-              <dt>Título</dt>
-              <dd>{livro.titulo}</dd>
-            </div>
-
-            <div>
-              <dt>Retirada</dt>
-              <dd>{formatarData(comprovante.data_retirada)}</dd>
-            </div>
-
-            <div>
-              <dt>Devolução</dt>
-              <dd>{formatarData(comprovante.data_devolucao)}</dd>
-            </div>
-
-            <div>
-              <dt>Em nome de</dt>
-              <dd>{comprovante.nome_contato}</dd>
-            </div>
-
-            <div>
-              <dt>Contato</dt>
-              <dd>
-                {comprovante.telefone_contato}
-                <br />
-                {comprovante.email_contato}
-              </dd>
-            </div>
-          </dl>
-
-          <p className="reserva__instrucao">
-            O exemplar ficará separado no balcão da {configuracoes.nome_livraria}.
-            Apresente este protocolo na retirada.
-          </p>
-
-          <div className="reserva__acoes-comprovante">
-            <Link to="/minhas-reservas" className="reserva__enviar">
-              Ver minhas reservas
-            </Link>
-
-            <Link to="/" className="reserva__secundario">
-              Voltar para a vitrine
-            </Link>
-          </div>
-        </div>
-      </main>
-    )
-  }
-
-  // ---------- formulário ----------
-
   return (
-    <main className="reserva">
-      <Link to="/" className="reserva__voltar">
-        ← Vitrine
-      </Link>
+    <main className="container reserva">
+      <nav className="reserva__caminho">
+        <Link to="/">Vitrine</Link>
+        <span aria-hidden="true">›</span>
+        <span>{livro.titulo}</span>
+      </nav>
 
-      <div className="reserva__topo">
+      <div className="reserva__grade">
+        {/* ------------------------------------------------ COLUNA DO LIVRO */}
         <aside className="reserva__livro">
-          {livro.capa_url && (
-            <img
-              className="reserva__capa"
-              src={livro.capa_url}
-              alt={`Capa de ${livro.titulo}`}
-            />
-          )}
+          <div className="reserva__capa">
+            {livro.capa_url ? (
+              <img src={livro.capa_url} alt={`Capa de ${livro.titulo}`} />
+            ) : (
+              <div className="reserva__capa-vazia">{livro.titulo}</div>
+            )}
+          </div>
 
-          <p className="reserva__livro-categoria">{livro.categorias?.nome}</p>
+          <div className="reserva__livro-texto">
+            {preVenda && (
+              <span className="selo selo--prevenda">Pré-venda</span>
+            )}
 
-          <h1 className="reserva__livro-titulo">{livro.titulo}</h1>
+            <h1 className="reserva__titulo">{livro.titulo}</h1>
 
-          <p className="reserva__livro-autor">
-            {[livro.autor, livro.editora].filter(Boolean).join(' · ')}
-          </p>
+            <p className="texto-suave">
+              {[livro.autor, livro.editora, livro.ano_publicacao]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
 
-          <p className="reserva__livro-descricao">{livro.descricao}</p>
+            {livro.descricao && (
+              <p className="reserva__sinopse">{livro.descricao}</p>
+            )}
 
-          <p className="reserva__livro-estoque">
-            {esgotado
-              ? 'Sem exemplares disponíveis'
-              : `${livro.quantidade_disponivel} de ${livro.quantidade_total} exemplares disponíveis`}
-          </p>
+            <dl className="reserva__ficha">
+              {livro.paginas && (
+                <div>
+                  <dt>Páginas</dt>
+                  <dd>{livro.paginas}</dd>
+                </div>
+              )}
+
+              {livro.isbn && (
+                <div>
+                  <dt>ISBN</dt>
+                  <dd>{livro.isbn}</dd>
+                </div>
+              )}
+
+              {livro.data_lancamento && (
+                <div>
+                  <dt>Lançamento</dt>
+                  <dd>{formatarData(livro.data_lancamento)}</dd>
+                </div>
+              )}
+
+              <div>
+                <dt>Disponíveis</dt>
+                <dd>{livro.quantidade_disponivel}</dd>
+              </div>
+            </dl>
+          </div>
         </aside>
 
-        <section className="reserva__leitor">
-          <h2 className="reserva__subtitulo">Reserva em nome de</h2>
-
-          <dl className="reserva__dados">
-            <div>
-              <dt>Nome</dt>
-              <dd>{perfil?.nome ?? '—'}</dd>
-            </div>
-
-            <div>
-              <dt>E-mail</dt>
-              <dd>{usuario?.email ?? '—'}</dd>
-            </div>
-
-            {telefoneNoPerfil && (
-              <div>
-                <dt>Telefone</dt>
-                <dd>{formatarTelefone(perfil.telefone)}</dd>
-              </div>
-            )}
-          </dl>
-
-          {telefoneNoPerfil ? (
-            <p className="reserva__dica">
-              Dados da sua conta. <Link to="/perfil">Editar perfil</Link>
+        {/* ------------------------------------------------- COLUNA DO FORM */}
+        <form className="reserva__form" onSubmit={enviar}>
+          {preVenda && (
+            <p className="reserva__destaque">
+              <strong>Faltam {diasParaLancamento(livro)} dias</strong> para o
+              lançamento. Reservando agora você paga{' '}
+              {formatarMoeda(preco)}
+              {livro.preco_prevenda != null && (
+                <> em vez de {formatarMoeda(livro.preco)}</>
+              )}
+              .
             </p>
-          ) : (
-            <label className="reserva__campo">
-              Telefone para contato
-              <input
-                type="tel"
-                value={telefone}
-                onChange={(evento) =>
-                  setTelefone(formatarTelefone(evento.target.value))
-                }
-                placeholder="(00) 00000-0000"
-                autoComplete="tel"
-                required
-              />
-              <span className="reserva__dica">
-                Vamos guardar no seu perfil — só pedimos uma vez.
+          )}
+
+          {reservasSuspensas && (
+            <p className="aviso aviso--alerta" role="alert">
+              As reservas estão temporariamente suspensas pela livraria.
+            </p>
+          )}
+
+          {/* 1. QUANTIDADE ------------------------------------------------ */}
+          <section className="bloco">
+            <header className="bloco__cabecalho">
+              <span className="bloco__numero">1</span>
+              <h2 className="bloco__titulo">Quantos exemplares</h2>
+            </header>
+
+            <div className="contador">
+              <button
+                type="button"
+                className="contador__botao"
+                onClick={() => setQuantidade((atual) => Math.max(1, atual - 1))}
+                disabled={quantidade <= 1}
+                aria-label="Diminuir quantidade"
+              >
+                −
+              </button>
+
+              <span className="contador__valor" aria-live="polite">
+                {quantidade}
               </span>
-            </label>
-          )}
-        </section>
-      </div>
 
-      <section className="reserva__periodo">
-        <h2 className="reserva__subtitulo">Escolha o período</h2>
+              <button
+                type="button"
+                className="contador__botao"
+                onClick={() =>
+                  setQuantidade((atual) => Math.min(maximo, atual + 1))
+                }
+                disabled={quantidade >= maximo}
+                aria-label="Aumentar quantidade"
+              >
+                +
+              </button>
 
-        <p className="reserva__intro">
-          Arraste sobre os dias para marcar a retirada e a devolução. Os números
-          mostram quantos exemplares já estão reservados em cada data.
-        </p>
+              <span className="contador__nota">
+                {maximo} no máximo por reserva
+              </span>
+            </div>
+          </section>
 
-        {!configuracoes.reservas_ativas && (
-          <p className="reserva__mensagem reserva__mensagem--erro">
-            As reservas estão temporariamente suspensas pela livraria.
-          </p>
-        )}
+          {/* 2. PAGAMENTO ------------------------------------------------- */}
+          <section className="bloco">
+            <header className="bloco__cabecalho">
+              <span className="bloco__numero">2</span>
+              <h2 className="bloco__titulo">Como você quer pagar</h2>
+            </header>
 
-        {erroOcupacao && (
-          <p className="reserva__mensagem reserva__mensagem--erro" role="alert">
-            {erroOcupacao}
-          </p>
-        )}
+            <div className="pagamento">
+              {formasDisponiveis(livro).map((opcao) => {
+                const simulacao = calcularValores({
+                  livro,
+                  quantidade,
+                  forma: opcao,
+                  configuracoes,
+                })
 
-        <Calendario
-          ano={ano}
-          mes={mes}
-          onMudarMes={mudarMes}
-          ocupacao={ocupacao}
-          capacidade={livro.quantidade_total}
-          inicio={inicio}
-          fim={fim}
-          onSelecionar={selecionar}
-          maxIntervalo={configuracoes.dias_maximos_reserva}
-        />
+                return (
+                  <label
+                    key={opcao}
+                    className={`pagamento__opcao ${
+                      forma === opcao ? 'pagamento__opcao--ativa' : ''
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="forma"
+                      value={opcao}
+                      checked={forma === opcao}
+                      onChange={() => setForma(opcao)}
+                    />
 
-        <div className="reserva__confirmacao">
-          {inicio && fim ? (
-            <p className="reserva__selecao">
-              Retirada em <strong>{formatarDiaEMes(inicio)}</strong> e devolução
-              em <strong>{formatarDiaEMes(fim)}</strong>.
+                    <span className="pagamento__conteudo">
+                      <span className="pagamento__topo">
+                        <span className="pagamento__rotulo">
+                          {ROTULO_PAGAMENTO[opcao]}
+                        </span>
+
+                        {opcao === 'integral' && simulacao.desconto > 0 && (
+                          <span className="selo selo--disponivel">
+                            −{simulacao.percentualDesconto}%
+                          </span>
+                        )}
+                      </span>
+
+                      <span className="pagamento__detalhe">
+                        {opcao === 'integral' && (
+                          <>
+                            {formatarMoeda(simulacao.total)} agora
+                            {simulacao.desconto > 0 && (
+                              <>
+                                {' '}
+                                — você economiza{' '}
+                                {formatarMoeda(simulacao.desconto)}
+                              </>
+                            )}
+                          </>
+                        )}
+
+                        {opcao === 'sinal' && (
+                          <>
+                            {formatarMoeda(simulacao.sinal)} agora (
+                            {simulacao.percentualSinal}%) e{' '}
+                            {formatarMoeda(simulacao.restante)} na retirada
+                          </>
+                        )}
+
+                        {opcao === 'na_retirada' && (
+                          <>{formatarMoeda(simulacao.total)} no balcão, na hora</>
+                        )}
+                      </span>
+                    </span>
+                  </label>
+                )
+              })}
+            </div>
+
+            {preVenda && (
+              <p className="campo__dica">
+                Em pré-venda a livraria encomenda o exemplar antes de vendê-lo,
+                por isso não há a opção de pagar só na retirada.
+              </p>
+            )}
+          </section>
+
+          {/* 3. DATA ------------------------------------------------------ */}
+          <section className="bloco">
+            <header className="bloco__cabecalho">
+              <span className="bloco__numero">3</span>
+              <h2 className="bloco__titulo">Quando você vem buscar</h2>
+            </header>
+
+            <p className="bloco__texto">
+              {preVenda ? (
+                <>
+                  A retirada começa em{' '}
+                  <strong>{formatarDiaEMes(janela.minimo)}</strong>, dia do
+                  lançamento, e vai até{' '}
+                  <strong>{formatarData(janela.maximo)}</strong>.
+                </>
+              ) : (
+                <>
+                  Escolha qualquer dia até{' '}
+                  <strong>{formatarData(janela.maximo)}</strong>.
+                </>
+              )}{' '}
+              Arraste o dedo ou o mouse pelos dias — a barrinha mostra o quanto
+              o balcão já está cheio.
             </p>
-          ) : (
-            <p className="reserva__selecao reserva__selecao--vazia">
-              Nenhum período selecionado.
-            </p>
-          )}
 
-          <label className="reserva__campo">
-            Observação (opcional)
-            <textarea
-              value={observacao}
-              onChange={(evento) => setObservacao(evento.target.value)}
-              rows={2}
-              maxLength={300}
-              placeholder="Ex.: retiro no fim da tarde"
+            {erroAgenda && (
+              <p className="aviso aviso--alerta" role="alert">
+                {erroAgenda}
+              </p>
+            )}
+
+            <Calendario
+              ano={ano}
+              mes={mes}
+              onMudarMes={(novoAno, novoMes) => {
+                setAno(novoAno)
+                setMes(novoMes)
+              }}
+              selecionado={dataRetirada}
+              onSelecionar={setDataRetirada}
+              agenda={agenda}
+              capacidade={configuracoes?.capacidade_balcao ?? 12}
+              minimo={janela.minimo}
+              maximo={janela.maximo}
             />
-          </label>
 
-          {erro && (
-            <p className="reserva__mensagem reserva__mensagem--erro" role="alert">
-              {erro}
+            <p className="reserva__data-escolhida" aria-live="polite">
+              {dataRetirada ? (
+                <>
+                  Retirada marcada para{' '}
+                  <strong>{formatarData(dataRetirada)}</strong>
+                </>
+              ) : (
+                'Nenhum dia escolhido ainda.'
+              )}
             </p>
-          )}
+          </section>
 
-          <button
-            type="button"
-            className="reserva__enviar"
-            onClick={confirmar}
-            disabled={enviando || bloqueado}
-          >
-            {enviando ? 'Reservando…' : 'Confirmar reserva'}
-          </button>
+          {/* 4. CONTATO --------------------------------------------------- */}
+          <section className="bloco">
+            <header className="bloco__cabecalho">
+              <span className="bloco__numero">4</span>
+              <h2 className="bloco__titulo">Seus dados</h2>
+            </header>
+
+            <p className="bloco__texto">
+              Vêm da sua conta. Para mudar nome ou e-mail, use o{' '}
+              <Link to="/perfil">seu perfil</Link>.
+            </p>
+
+            <div className="reserva__contato">
+              <div className="campo">
+                <span className="campo__rotulo">Nome</span>
+                <input className="campo__entrada" value={nome} disabled />
+              </div>
+
+              <div className="campo">
+                <span className="campo__rotulo">E-mail</span>
+                <input className="campo__entrada" value={email} disabled />
+              </div>
+
+              <div className="campo">
+                <label className="campo__rotulo" htmlFor="telefone">
+                  Telefone com DDD
+                </label>
+
+                <input
+                  id="telefone"
+                  className="campo__entrada"
+                  value={telefone}
+                  onChange={(evento) =>
+                    setTelefone(formatarTelefone(evento.target.value))
+                  }
+                  placeholder="(48) 99999-0000"
+                  inputMode="tel"
+                  required
+                />
+
+                <span className="campo__dica">
+                  A livraria avisa por aqui quando o exemplar chegar.
+                </span>
+              </div>
+
+              <div className="campo">
+                <label className="campo__rotulo" htmlFor="observacao">
+                  Observação (opcional)
+                </label>
+
+                <input
+                  id="observacao"
+                  className="campo__entrada"
+                  value={observacao}
+                  onChange={(evento) => setObservacao(evento.target.value)}
+                  placeholder="Ex.: é presente, pode embrulhar?"
+                  maxLength={200}
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* RESUMO ------------------------------------------------------- */}
+          <section className="resumo">
+            <h2 className="resumo__titulo">Resumo</h2>
+
+            <dl className="resumo__linhas">
+              <div>
+                <dt>
+                  {quantidade} × {formatarMoeda(valores.unitario)}
+                </dt>
+                <dd>{formatarMoeda(valores.subtotal)}</dd>
+              </div>
+
+              {valores.desconto > 0 && (
+                <div className="resumo__desconto">
+                  <dt>Desconto por pagar tudo agora</dt>
+                  <dd>−{formatarMoeda(valores.desconto)}</dd>
+                </div>
+              )}
+
+              <div className="resumo__total">
+                <dt>Total</dt>
+                <dd>{formatarMoeda(valores.total)}</dd>
+              </div>
+
+              <div className="resumo__agora">
+                <dt>Você paga agora</dt>
+                <dd>{formatarMoeda(valores.sinal)}</dd>
+              </div>
+
+              {valores.restante > 0 && (
+                <div>
+                  <dt>Na retirada</dt>
+                  <dd>{formatarMoeda(valores.restante)}</dd>
+                </div>
+              )}
+            </dl>
+
+            {erro && (
+              <p className="aviso aviso--erro" role="alert">
+                {erro}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              className="botao botao--primario botao--grande botao--largo"
+              disabled={enviando || reservasSuspensas}
+            >
+              {enviando ? 'Registrando…' : 'Confirmar reserva'}
+            </button>
+
+            <p className="resumo__aviso">
+              A reserva fica registrada na hora. O pagamento é conferido pela
+              livraria — nenhum dado de cartão é pedido neste site.
+            </p>
+          </section>
+        </form>
+      </div>
+    </main>
+  )
+}
+
+/* ------------------------------------------------------------ COMPROVANTE */
+
+function Comprovante({ reserva, livro, configuracoes }) {
+  const pagouTudo = reserva.forma_pagamento === 'integral'
+  const semAdiantamento = reserva.forma_pagamento === 'na_retirada'
+
+  return (
+    <main className="container reserva reserva--comprovante">
+      <div className="comprovante">
+        <div className="comprovante__topo">
+          <span className="comprovante__marca" aria-hidden="true">
+            ✓
+          </span>
+
+          <h1 className="comprovante__titulo">Reserva registrada</h1>
+
+          <p className="texto-suave">
+            Guarde o código abaixo — é ele que identifica você no balcão.
+          </p>
         </div>
-      </section>
+
+        <p className="comprovante__codigo">{reserva.codigo}</p>
+
+        <dl className="comprovante__dados">
+          <div>
+            <dt>Título</dt>
+            <dd>{livro.titulo}</dd>
+          </div>
+
+          <div>
+            <dt>Exemplares</dt>
+            <dd>{reserva.quantidade}</dd>
+          </div>
+
+          <div>
+            <dt>Retirada</dt>
+            <dd>{formatarData(reserva.data_retirada)}</dd>
+          </div>
+
+          <div>
+            <dt>Total</dt>
+            <dd>{formatarMoeda(reserva.valor_total)}</dd>
+          </div>
+
+          <div>
+            <dt>{semAdiantamento ? 'A pagar no balcão' : 'A pagar agora'}</dt>
+            <dd>
+              {formatarMoeda(
+                semAdiantamento ? reserva.valor_total : reserva.valor_sinal,
+              )}
+            </dd>
+          </div>
+
+          {!pagouTudo && !semAdiantamento && (
+            <div>
+              <dt>Na retirada</dt>
+              <dd>
+                {formatarMoeda(
+                  Number(reserva.valor_total) - Number(reserva.valor_sinal),
+                )}
+              </dd>
+            </div>
+          )}
+        </dl>
+
+        {!semAdiantamento && configuracoes?.chave_pix && (
+          <section className="comprovante__pagamento">
+            <h2 className="comprovante__subtitulo">Para confirmar</h2>
+
+            <p>
+              Faça um PIX de{' '}
+              <strong>{formatarMoeda(reserva.valor_sinal)}</strong> para a chave
+              abaixo e envie o comprovante para a livraria. Assim que o
+              pagamento for conferido, sua reserva passa para{' '}
+              <em>confirmada</em>.
+            </p>
+
+            <p className="comprovante__pix">{configuracoes.chave_pix}</p>
+          </section>
+        )}
+
+        <div className="comprovante__acoes">
+          <Link to="/minhas-reservas" className="botao botao--primario">
+            Ver minhas reservas
+          </Link>
+
+          <Link to="/" className="botao botao--contorno">
+            Continuar navegando
+          </Link>
+        </div>
+      </div>
     </main>
   )
 }

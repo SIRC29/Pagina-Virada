@@ -43,7 +43,12 @@ export default function Perfil() {
     setSalvando(true)
 
     try {
-      await atualizarPerfil({ nome: nome.trim(), telefone })
+      // Guardamos só os dígitos: a máscara é da tela, não do banco. Sem isso
+      // o perfil salvaria "(48) 99999-0000" e a reserva salvaria "48999990000".
+      await atualizarPerfil({
+        nome: nome.trim(),
+        telefone: telefone.replace(/\D/g, '') || null,
+      })
       setSalvo(true)
     } catch (problema) {
       setErro(problema.message)

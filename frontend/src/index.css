@@ -1,41 +1,117 @@
 /* =========================================================
-   PÁGINA VIRADA — ESTILOS BASE E TOKENS DE TEMA
+   PÁGINA VIRADA — SISTEMA DE DESIGN
+   =========================================================
+
+   A ideia visual é uma livraria de rua, não um painel de sistema: papel
+   quente, tinta escura, um vinho de lombada antiga e um ouro discreto de
+   letra gravada. Tudo aqui é token — as telas só consomem.
+
+   Fraunces faz os títulos (é uma serifada com desenho de livro, e o eixo
+   óptico deixa o texto grande com traços mais finos); Inter faz o resto,
+   porque interface precisa de clareza, não de personalidade.
    ========================================================= */
 
-/* Tema claro (padrão, igual ao default de profiles.tema) */
+/* ---------------------------------------------------------------- TEMA CLARO */
+
 :root {
-  --cor-fundo: #faf7f2;
-  --cor-superficie: #ffffff;
-  --cor-superficie-alt: #f2ece3;
-  --cor-borda: #e2d9cc;
-  --cor-texto: #2c2521;
-  --cor-texto-suave: #6d635b;
-  --cor-marca: #7b2d26;
-  --cor-marca-clara: #a13f36;
-  --cor-marca-contraste: #ffffff;
-  --cor-sucesso: #1f6f4a;
-  --cor-alerta: #8a5a00;
-  --sombra: 0 1px 2px rgba(44, 37, 33, 0.06), 0 8px 24px rgba(44, 37, 33, 0.08);
-  --raio: 10px;
-  --fonte-titulo: "Georgia", "Times New Roman", serif;
-  --fonte-texto: system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Papel */
+  --papel: #f4efe5;
+  --papel-alto: #fffdf9;
+  --papel-baixo: #e9e0d1;
+  --papel-fundo: #efe8db;
+
+  /* Tinta */
+  --tinta: #221c17;
+  --tinta-media: #574c41;
+  --tinta-suave: #857868;
+
+  /* Marca */
+  --vinho: #7b1e2b;
+  --vinho-claro: #9c2d3c;
+  --vinho-fundo: #f7e9e9;
+  --ouro: #a8791f;
+  --ouro-claro: #c2913f;
+  --ouro-fundo: #f9f0dc;
+
+  /* Sinais */
+  --verde: #2c6a4d;
+  --verde-fundo: #e6f2eb;
+  --alerta: #8a5a00;
+  --alerta-fundo: #fbf0da;
+  --erro: #9c2020;
+  --erro-fundo: #fbeaea;
+
+  /* Bordas e superfícies */
+  --borda: #ddd2c0;
+  --borda-forte: #c9bba4;
+  --contraste: #fffdf9;
+
+  /* Elevação — sombras quentes, nunca cinza puro */
+  --sombra-1: 0 1px 2px rgba(45, 34, 24, 0.06);
+  --sombra-2: 0 2px 4px rgba(45, 34, 24, 0.06), 0 8px 20px rgba(45, 34, 24, 0.07);
+  --sombra-3: 0 4px 8px rgba(45, 34, 24, 0.08), 0 18px 44px rgba(45, 34, 24, 0.12);
+  --sombra-capa: 0 2px 6px rgba(45, 34, 24, 0.14), 0 14px 34px rgba(45, 34, 24, 0.2);
+
+  /* Forma */
+  --raio-p: 6px;
+  --raio: 12px;
+  --raio-g: 20px;
+  --raio-total: 999px;
+
+  /* Movimento */
+  --transicao: 220ms cubic-bezier(0.32, 0.72, 0, 1);
+  --transicao-lenta: 420ms cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* Tipografia */
+  --fonte-titulo: "Fraunces", "Georgia", "Times New Roman", serif;
+  --fonte-texto: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* Medidas */
+  --largura: 1200px;
+  --largura-texto: 68ch;
+
+  color-scheme: light;
 }
 
-/* Tema escuro */
+/* ---------------------------------------------------------------- TEMA ESCURO */
+
 :root[data-tema="escuro"] {
-  --cor-fundo: #17140f;
-  --cor-superficie: #221d17;
-  --cor-superficie-alt: #2c251e;
-  --cor-borda: #3a3129;
-  --cor-texto: #f0e9e0;
-  --cor-texto-suave: #a99e92;
-  --cor-marca: #d97a6c;
-  --cor-marca-clara: #e69384;
-  --cor-marca-contraste: #17140f;
-  --cor-sucesso: #6bbf94;
-  --cor-alerta: #d9a34a;
-  --sombra: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.35);
+  --papel: #191410;
+  --papel-alto: #241d17;
+  --papel-baixo: #100c09;
+  --papel-fundo: #14100c;
+
+  --tinta: #f3ece1;
+  --tinta-media: #c0b3a3;
+  --tinta-suave: #8d8175;
+
+  --vinho: #e08894;
+  --vinho-claro: #eda2ac;
+  --vinho-fundo: #2e1a1d;
+  --ouro: #d9ad5c;
+  --ouro-claro: #ecc887;
+  --ouro-fundo: #2b2216;
+
+  --verde: #6cba92;
+  --verde-fundo: #16281f;
+  --alerta: #d9a34a;
+  --alerta-fundo: #2b2114;
+  --erro: #ec8a8a;
+  --erro-fundo: #2d1717;
+
+  --borda: #382e25;
+  --borda-forte: #4c3f33;
+  --contraste: #191410;
+
+  --sombra-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --sombra-2: 0 2px 4px rgba(0, 0, 0, 0.4), 0 8px 20px rgba(0, 0, 0, 0.45);
+  --sombra-3: 0 4px 8px rgba(0, 0, 0, 0.45), 0 18px 44px rgba(0, 0, 0, 0.55);
+  --sombra-capa: 0 2px 6px rgba(0, 0, 0, 0.5), 0 14px 34px rgba(0, 0, 0, 0.6);
+
+  color-scheme: dark;
 }
+
+/* ---------------------------------------------------------------- BASE */
 
 *,
 *::before,
@@ -43,31 +119,71 @@
   box-sizing: border-box;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 body {
   margin: 0;
   min-height: 100vh;
-  background-color: var(--cor-fundo);
-  color: var(--cor-texto);
+  background-color: var(--papel);
+  color: var(--tinta);
   font-family: var(--fonte-texto);
-  line-height: 1.5;
+  font-size: 16px;
+  line-height: 1.6;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/*
+  Um grão finíssimo por cima de tudo. É o que separa "fundo bege" de
+  "papel": sem ele as áreas grandes ficam chapadas demais na tela.
+  Fica atrás do conteúdo e não intercepta clique.
+*/
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.5;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23g)' opacity='0.06'/%3E%3C/svg%3E");
+}
+
+#root {
+  position: relative;
+  z-index: 1;
 }
 
 h1,
 h2,
-h3 {
+h3,
+h4 {
   font-family: var(--fonte-titulo);
-  line-height: 1.2;
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
   margin: 0;
+  font-variation-settings: "SOFT" 0, "WONK" 0;
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: inherit;
 }
 
 button {
   font: inherit;
+  color: inherit;
   cursor: pointer;
 }
 
 input,
-select {
+select,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -77,7 +193,26 @@ img {
   max-width: 100%;
 }
 
-/* Mantém o rodapé no fim mesmo em páginas curtas. */
+/* O foco precisa ser visível — e combinar com o resto. */
+:focus-visible {
+  outline: 2px solid var(--vinho);
+  outline-offset: 3px;
+  border-radius: var(--raio-p);
+}
+
+::selection {
+  background: var(--ouro-fundo);
+  color: var(--tinta);
+}
+
+/* Barra de rolagem discreta, no tom do papel. */
+* {
+  scrollbar-color: var(--borda-forte) transparent;
+  scrollbar-width: thin;
+}
+
+/* ---------------------------------------------------------------- LAYOUT */
+
 .layout {
   display: flex;
   flex-direction: column;
@@ -86,4 +221,357 @@ img {
 
 .layout > main {
   flex: 1;
+}
+
+.container {
+  width: 100%;
+  max-width: var(--largura);
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+@media (max-width: 640px) {
+  .container {
+    padding: 0 18px;
+  }
+}
+
+/* ---------------------------------------------------------------- TIPOGRAFIA */
+
+/*
+  Os tamanhos crescem com a largura via clamp() em vez de degraus por
+  media query: o título grande da vitrine precisa respirar no desktop sem
+  estourar a linha no celular.
+*/
+.titulo-hero {
+  font-size: clamp(2.5rem, 7vw, 4.75rem);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+
+.titulo-secao {
+  font-size: clamp(1.5rem, 3.2vw, 2.1rem);
+}
+
+.titulo-pagina {
+  font-size: clamp(1.9rem, 4.5vw, 2.75rem);
+}
+
+/* Palavra em destaque dentro de um título: itálico, no ouro da casa. */
+.enfase {
+  font-style: italic;
+  color: var(--ouro);
+  font-variation-settings: "SOFT" 40, "WONK" 1;
+}
+
+.olho {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--tinta-suave);
+}
+
+.texto-suave {
+  color: var(--tinta-media);
+}
+
+/* ---------------------------------------------------------------- BOTÕES */
+
+.botao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 22px;
+  border: 1px solid transparent;
+  border-radius: var(--raio-total);
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  transition:
+    transform var(--transicao),
+    box-shadow var(--transicao),
+    background-color var(--transicao),
+    border-color var(--transicao),
+    color var(--transicao);
+}
+
+.botao:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+
+.botao:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.botao:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.botao--primario {
+  background: var(--vinho);
+  color: #fffdf9;
+  box-shadow: var(--sombra-2);
+}
+
+.botao--primario:hover:not(:disabled) {
+  background: var(--vinho-claro);
+  box-shadow: var(--sombra-3);
+}
+
+:root[data-tema="escuro"] .botao--primario {
+  color: #191410;
+}
+
+.botao--contorno {
+  background: transparent;
+  border-color: var(--borda-forte);
+  color: var(--tinta);
+}
+
+.botao--contorno:hover:not(:disabled) {
+  border-color: var(--vinho);
+  color: var(--vinho);
+  background: var(--papel-alto);
+}
+
+.botao--fantasma {
+  background: transparent;
+  color: var(--tinta-media);
+  padding: 8px 14px;
+}
+
+.botao--fantasma:hover:not(:disabled) {
+  color: var(--vinho);
+  background: var(--papel-baixo);
+}
+
+.botao--largo {
+  width: 100%;
+}
+
+.botao--grande {
+  padding: 15px 30px;
+  font-size: 1.02rem;
+}
+
+/* ---------------------------------------------------------------- CARTÕES */
+
+.cartao {
+  background: var(--papel-alto);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-g);
+  box-shadow: var(--sombra-1);
+}
+
+/* ---------------------------------------------------------------- SELOS */
+
+.selo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: var(--raio-total);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.selo--prevenda {
+  background: var(--ouro-fundo);
+  color: var(--ouro);
+  border: 1px solid color-mix(in srgb, var(--ouro) 30%, transparent);
+}
+
+.selo--disponivel {
+  background: var(--verde-fundo);
+  color: var(--verde);
+}
+
+.selo--esgotado {
+  background: var(--papel-baixo);
+  color: var(--tinta-suave);
+}
+
+.selo--alerta {
+  background: var(--alerta-fundo);
+  color: var(--alerta);
+}
+
+.selo--erro {
+  background: var(--erro-fundo);
+  color: var(--erro);
+}
+
+/* ---------------------------------------------------------------- FORMULÁRIOS */
+
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.campo__rotulo {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--tinta-media);
+  letter-spacing: 0.01em;
+}
+
+.campo__entrada {
+  padding: 12px 14px;
+  background: var(--papel-alto);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  transition:
+    border-color var(--transicao),
+    box-shadow var(--transicao);
+}
+
+.campo__entrada::placeholder {
+  color: var(--tinta-suave);
+}
+
+.campo__entrada:focus {
+  outline: none;
+  border-color: var(--vinho);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--vinho) 14%, transparent);
+}
+
+.campo__entrada:disabled {
+  background: var(--papel-baixo);
+  color: var(--tinta-media);
+  cursor: not-allowed;
+}
+
+.campo__dica {
+  font-size: 0.78rem;
+  color: var(--tinta-suave);
+}
+
+/* ---------------------------------------------------------------- AVISOS */
+
+.aviso {
+  padding: 13px 16px;
+  border-radius: var(--raio);
+  font-size: 0.9rem;
+  border: 1px solid transparent;
+}
+
+.aviso--erro {
+  background: var(--erro-fundo);
+  color: var(--erro);
+  border-color: color-mix(in srgb, var(--erro) 22%, transparent);
+}
+
+.aviso--alerta {
+  background: var(--alerta-fundo);
+  color: var(--alerta);
+  border-color: color-mix(in srgb, var(--alerta) 22%, transparent);
+}
+
+.aviso--sucesso {
+  background: var(--verde-fundo);
+  color: var(--verde);
+  border-color: color-mix(in srgb, var(--verde) 22%, transparent);
+}
+
+/* ---------------------------------------------------------------- ANIMAÇÃO */
+
+/*
+  Revelação na rolagem. O estado inicial só é aplicado quando o JS marca o
+  elemento com data-revelar — assim, se o script falhar, o conteúdo
+  continua visível em vez de sumir da página.
+*/
+[data-revelar] {
+  opacity: 0;
+  transform: translateY(22px);
+  transition:
+    opacity var(--transicao-lenta),
+    transform var(--transicao-lenta);
+}
+
+[data-revelar="visivel"] {
+  opacity: 1;
+  transform: none;
+}
+
+@keyframes surgir {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pulsar-suave {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.carregando-bloco {
+  background: linear-gradient(
+    90deg,
+    var(--papel-baixo) 25%,
+    var(--papel-alto) 50%,
+    var(--papel-baixo) 75%
+  );
+  background-size: 200% 100%;
+  animation: deslizar 1.4s infinite;
+  border-radius: var(--raio);
+}
+
+@keyframes deslizar {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* Quem pediu menos movimento no sistema recebe menos movimento. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  [data-revelar] {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Some da tela, continua no leitor de tela. */
+.apenas-leitor {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }

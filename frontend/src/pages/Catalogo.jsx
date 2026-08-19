@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import LivroCard from '../components/LivroCard'
 import { useAuth } from '../contexts/AuthContext'
+import useRevelar from '../hooks/useRevelar'
 import { listarCategorias, listarLivros } from '../services/livros'
+import { formatarDiaEMes } from '../utils/datas'
+import { emPrevenda } from '../utils/venda'
 import './Catalogo.css'
 
 export default function Catalogo() {
@@ -15,6 +18,9 @@ export default function Catalogo() {
   const [erro, setErro] = useState('')
   const [busca, setBusca] = useState('')
   const [categoriaId, setCategoriaId] = useState(null)
+
+  const blocoPrevenda = useRevelar()
+  const blocoAcervo = useRevelar()
 
   useEffect(() => {
     listarCategorias()
@@ -47,6 +53,21 @@ export default function Catalogo() {
     }
   }, [busca, categoriaId])
 
+  // Separar aqui, e não no banco, evita uma segunda consulta: a vitrine já
+  // trouxe todos os títulos, e o que muda é só como eles são agrupados.
+  const { prevenda, acervo } = useMemo(() => {
+    const emPreVenda = livros.filter(emPrevenda)
+
+    return {
+      prevenda: emPreVenda.sort((a, b) =>
+        a.data_lancamento.localeCompare(b.data_lancamento),
+      ),
+      acervo: livros.filter((livro) => !emPrevenda(livro)),
+    }
+  }, [livros])
+
+  const filtrando = Boolean(busca || categoriaId)
+
   function reservar(livro) {
     const destino = `/reservar/${livro.id}`
 
@@ -63,85 +84,297 @@ export default function Catalogo() {
 
   return (
     <main className="catalogo">
-      <section className="catalogo__destaque">
-        <h1 className="catalogo__titulo">Reserve seu próximo livro</h1>
+      <Hero prevenda={prevenda} total={livros.length} />
 
-        <p className="catalogo__subtitulo">
-          Escolha um título da nossa vitrine, faça a reserva e retire no balcão
-          da livraria na data que você preferir.
-        </p>
-      </section>
+      <div className="container">
+        <section className="filtros" id="vitrine">
+          <div className="filtros__linha">
+            <label className="filtros__busca">
+              <svg
+                className="filtros__lupa"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <circle
+                  cx="11"
+                  cy="11"
+                  r="7"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                />
+                <line
+                  x1="16.5"
+                  y1="16.5"
+                  x2="21"
+                  y2="21"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+              </svg>
 
-      <section className="catalogo__filtros">
-        <label className="catalogo__busca">
-          <span className="catalogo__busca-icone" aria-hidden="true">
-            🔍
-          </span>
-
-          <input
-            type="search"
-            value={busca}
-            onChange={(evento) => setBusca(evento.target.value)}
-            placeholder="Buscar por título ou autor"
-            aria-label="Buscar por título ou autor"
-          />
-        </label>
-
-        <div className="catalogo__categorias" role="group" aria-label="Categorias">
-          <button
-            type="button"
-            className={`catalogo__chip ${categoriaId === null ? 'catalogo__chip--ativo' : ''}`}
-            onClick={() => setCategoriaId(null)}
-          >
-            Todas
-          </button>
-
-          {categorias.map((categoria) => (
-            <button
-              key={categoria.id}
-              type="button"
-              className={`catalogo__chip ${categoriaId === categoria.id ? 'catalogo__chip--ativo' : ''}`}
-              onClick={() => setCategoriaId(categoria.id)}
-            >
-              {categoria.nome}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {erro && (
-        <p className="catalogo__erro" role="alert">
-          {erro}
-        </p>
-      )}
-
-      {carregando ? (
-        <p className="catalogo__estado">Carregando o acervo…</p>
-      ) : livros.length === 0 ? (
-        <p className="catalogo__estado">
-          {busca || categoriaId
-            ? 'Nenhum livro encontrado para essa busca.'
-            : 'O acervo ainda está vazio.'}
-        </p>
-      ) : (
-        <>
-          <p className="catalogo__contagem">
-            {livros.length} {livros.length === 1 ? 'título' : 'títulos'} na
-            vitrine
-          </p>
-
-          <div className="catalogo__grade">
-            {livros.map((livro) => (
-              <LivroCard
-                key={livro.id}
-                livro={livro}
-                onReservar={reservar}
-                autenticado={autenticado}
+              <input
+                type="search"
+                value={busca}
+                onChange={(evento) => setBusca(evento.target.value)}
+                placeholder="Buscar por título ou autor"
+                aria-label="Buscar por título ou autor"
               />
+            </label>
+
+            {filtrando && (
+              <button
+                type="button"
+                className="botao botao--fantasma"
+                onClick={() => {
+                  setBusca('')
+                  setCategoriaId(null)
+                }}
+              >
+                Limpar filtros
+              </button>
+            )}
+          </div>
+
+          <div className="filtros__chips" role="group" aria-label="Categorias">
+            <button
+              type="button"
+              className={`chip ${categoriaId === null ? 'chip--ativo' : ''}`}
+              onClick={() => setCategoriaId(null)}
+            >
+              Todas
+            </button>
+
+            {categorias.map((categoria) => (
+              <button
+                key={categoria.id}
+                type="button"
+                className={`chip ${categoriaId === categoria.id ? 'chip--ativo' : ''}`}
+                onClick={() => setCategoriaId(categoria.id)}
+              >
+                {categoria.nome}
+              </button>
             ))}
           </div>
-        </>
-      )}
+        </section>
+
+        {erro && (
+          <p className="aviso aviso--erro catalogo__aviso" role="alert">
+            {erro}
+          </p>
+        )}
+
+        {carregando ? (
+          <div className="catalogo__grade" aria-busy="true">
+            {Array.from({ length: 4 }, (_, indice) => (
+              <div key={indice} className="carregando-bloco catalogo__esqueleto" />
+            ))}
+          </div>
+        ) : livros.length === 0 ? (
+          <section className="catalogo__vazio">
+            <p className="catalogo__vazio-icone" aria-hidden="true">
+              📚
+            </p>
+
+            <h2 className="titulo-secao">
+              {filtrando ? 'Nada encontrado por aqui' : 'A vitrine está sendo montada'}
+            </h2>
+
+            <p className="texto-suave">
+              {filtrando
+                ? 'Tente outro termo ou volte para todas as categorias.'
+                : 'Nenhum título foi cadastrado ainda. Os livreiros montam o acervo pela tela de importação.'}
+            </p>
+          </section>
+        ) : (
+          <>
+            {prevenda.length > 0 && (
+              <section
+                className="secao secao--prevenda"
+                ref={blocoPrevenda}
+                data-revelar
+              >
+                <header className="secao__cabecalho">
+                  <div>
+                    <p className="olho">Chegando na livraria</p>
+                    <h2 className="titulo-secao">
+                      Em <span className="enfase">pré-venda</span>
+                    </h2>
+                  </div>
+
+                  <p className="secao__nota">
+                    Garanta agora, retire no balcão a partir do lançamento.
+                  </p>
+                </header>
+
+                <div className="catalogo__grade">
+                  {prevenda.map((livro) => (
+                    <LivroCard
+                      key={livro.id}
+                      livro={livro}
+                      onReservar={reservar}
+                      autenticado={autenticado}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {acervo.length > 0 && (
+              <section className="secao" ref={blocoAcervo} data-revelar>
+                <header className="secao__cabecalho">
+                  <div>
+                    <p className="olho">Pronta-entrega</p>
+                    <h2 className="titulo-secao">Na loja agora</h2>
+                  </div>
+
+                  <p className="secao__nota">
+                    {acervo.length} {acervo.length === 1 ? 'título' : 'títulos'} com
+                    exemplar na prateleira.
+                  </p>
+                </header>
+
+                <div className="catalogo__grade">
+                  {acervo.map((livro) => (
+                    <LivroCard
+                      key={livro.id}
+                      livro={livro}
+                      onReservar={reservar}
+                      autenticado={autenticado}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+          </>
+        )}
+
+        <ComoFunciona />
+      </div>
     </main>
+  )
+}
+
+/* ------------------------------------------------------------------ HERO */
+
+function Hero({ prevenda, total }) {
+  // A pilha mostra os três lançamentos mais próximos. Sem pré-venda, a
+  // coluna some em vez de deixar um buraco no layout.
+  const capas = prevenda.filter((livro) => livro.capa_url).slice(0, 3)
+
+  return (
+    <section className="hero">
+      <div className="container hero__grade">
+        <div className="hero__texto">
+          <p className="olho hero__olho">Livraria Página Virada</p>
+
+          <h1 className="titulo-hero">
+            O próximo <span className="enfase">capítulo</span> já tem data
+            marcada.
+          </h1>
+
+          <p className="hero__subtitulo">
+            Reserve lançamentos antes de chegarem à loja, escolha o dia da
+            retirada e pegue o seu exemplar no balcão — separado, no seu nome.
+          </p>
+
+          <div className="hero__acoes">
+            <a href="#vitrine" className="botao botao--primario botao--grande">
+              Ver a vitrine
+            </a>
+
+            <Link to="/minhas-reservas" className="botao botao--contorno botao--grande">
+              Minhas reservas
+            </Link>
+          </div>
+
+          <dl className="hero__numeros">
+            <div>
+              <dt>Títulos</dt>
+              <dd>{total || '—'}</dd>
+            </div>
+
+            <div>
+              <dt>Em pré-venda</dt>
+              <dd>{prevenda.length || '—'}</dd>
+            </div>
+
+            <div>
+              <dt>Retirada</dt>
+              <dd>No balcão</dd>
+            </div>
+          </dl>
+        </div>
+
+        {capas.length > 0 && (
+          <div className="hero__pilha" aria-hidden="true">
+            {capas.map((livro, indice) => (
+              <figure
+                key={livro.id}
+                className="hero__capa"
+                style={{ '--posicao': indice }}
+              >
+                <img src={livro.capa_url} alt="" loading="eager" />
+
+                <figcaption>
+                  {formatarDiaEMes(livro.data_lancamento)}
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}
+
+/* --------------------------------------------------------- COMO FUNCIONA */
+
+function ComoFunciona() {
+  const bloco = useRevelar()
+
+  const passos = [
+    {
+      numero: '01',
+      titulo: 'Escolha o título',
+      texto: 'Na vitrine, os lançamentos em pré-venda vêm com preço promocional.',
+    },
+    {
+      numero: '02',
+      titulo: 'Marque a retirada',
+      texto: 'O calendário mostra os dias livres a partir da data de lançamento.',
+    },
+    {
+      numero: '03',
+      titulo: 'Pague o sinal',
+      texto: 'Metade agora garante o exemplar. Pagando tudo, você ganha desconto.',
+    },
+    {
+      numero: '04',
+      titulo: 'Retire no balcão',
+      texto: 'Apresente o código da reserva. O livro sai da loja com você.',
+    },
+  ]
+
+  return (
+    <section className="passos" ref={bloco} data-revelar>
+      <header className="secao__cabecalho">
+        <div>
+          <p className="olho">Sem complicação</p>
+          <h2 className="titulo-secao">Como funciona</h2>
+        </div>
+      </header>
+
+      <ol className="passos__lista">
+        {passos.map((passo) => (
+          <li key={passo.numero} className="passos__item">
+            <span className="passos__numero">{passo.numero}</span>
+            <h3 className="passos__titulo">{passo.titulo}</h3>
+            <p className="passos__texto">{passo.texto}</p>
+          </li>
+        ))}
+      </ol>
+    </section>
   )
 }

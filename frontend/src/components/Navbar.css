@@ -1,254 +1,335 @@
+/* =========================================================
+   BARRA SUPERIOR
+   =========================================================
+
+   Fica colada no topo o tempo todo, mas só ganha fundo depois que a página
+   rola. No topo ela é transparente para não cortar o hero em duas faixas.
+   ========================================================= */
+
 .navbar {
   position: sticky;
   top: 0;
-  z-index: 10;
-  background-color: var(--cor-superficie);
-  border-bottom: 1px solid var(--cor-borda);
+  z-index: 50;
+  border-bottom: 1px solid transparent;
+  transition:
+    background-color var(--transicao),
+    border-color var(--transicao),
+    box-shadow var(--transicao),
+    backdrop-filter var(--transicao);
+}
+
+.navbar--rolou {
+  background: color-mix(in srgb, var(--papel) 82%, transparent);
+  backdrop-filter: blur(14px) saturate(1.4);
+  border-bottom-color: var(--borda);
+  box-shadow: var(--sombra-1);
 }
 
 .navbar__conteudo {
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 0.75rem 1rem;
   display: flex;
   align-items: center;
-  gap: 1rem;
+  gap: 20px;
+  height: 72px;
 }
+
+/* ---------------------------------------------------------------- MARCA */
 
 .navbar__marca {
   display: flex;
   align-items: center;
-  gap: 0.625rem;
-  color: inherit;
+  gap: 11px;
   text-decoration: none;
+  color: inherit;
+  flex-shrink: 0;
 }
 
 .navbar__logo {
-  font-size: 1.5rem;
-  line-height: 1;
+  width: 32px;
+  height: 32px;
+  color: var(--vinho);
+  transition: transform var(--transicao);
 }
 
-.navbar__nome,
-.navbar__slogan {
-  display: block;
+.navbar__marca:hover .navbar__logo {
+  transform: rotate(-6deg) scale(1.06);
+}
+
+.navbar__textos {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
 }
 
 .navbar__nome {
   font-family: var(--fonte-titulo);
-  font-size: 1.125rem;
-  font-weight: 700;
-  color: var(--cor-marca);
+  font-size: 1.12rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 .navbar__slogan {
-  font-size: 0.6875rem;
-  letter-spacing: 0.04em;
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.13em;
   text-transform: uppercase;
-  color: var(--cor-texto-suave);
+  color: var(--tinta-suave);
 }
 
-/* ----- links (desktop) ----- */
+/* ---------------------------------------------------------------- LINKS */
 
 .navbar__links {
-  display: none;
-  gap: 0.25rem;
-  margin-left: 0.5rem;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
 }
 
 .navbar__link {
-  padding: 0.4rem 0.75rem;
-  border-radius: var(--raio);
-  font-size: 0.9375rem;
-  color: var(--cor-texto-suave);
+  position: relative;
+  padding: 8px 14px;
+  border-radius: var(--raio-total);
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: var(--tinta-media);
   text-decoration: none;
+  transition:
+    color var(--transicao),
+    background-color var(--transicao);
 }
 
 .navbar__link:hover {
-  color: var(--cor-texto);
-  background-color: var(--cor-superficie-alt);
+  color: var(--tinta);
+  background: color-mix(in srgb, var(--papel-baixo) 70%, transparent);
 }
 
 .navbar__link--ativo {
-  color: var(--cor-marca);
-  font-weight: 600;
+  color: var(--vinho);
 }
 
-/* ----- ações ----- */
+/* O traço fica abaixo do link ativo, no lugar de um fundo cheio. */
+.navbar__link--ativo::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--vinho);
+}
+
+/* ---------------------------------------------------------------- AÇÕES */
 
 .navbar__acoes {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  margin-left: auto;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
-.navbar__tema {
-  width: 2.25rem;
-  height: 2.25rem;
-  flex-shrink: 0;
+.navbar__icone {
   display: grid;
   place-items: center;
-  font-size: 1rem;
-  background-color: var(--cor-superficie-alt);
-  color: var(--cor-texto);
-  border: 1px solid var(--cor-borda);
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid var(--borda);
   border-radius: 50%;
+  color: var(--tinta-media);
+  transition:
+    color var(--transicao),
+    border-color var(--transicao),
+    background-color var(--transicao),
+    transform var(--transicao);
 }
 
-.navbar__tema:hover {
-  border-color: var(--cor-marca);
+.navbar__icone svg {
+  width: 18px;
+  height: 18px;
+}
+
+.navbar__icone:hover {
+  color: var(--vinho);
+  border-color: var(--vinho);
+  transform: translateY(-1px);
 }
 
 .navbar__usuario {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 8px;
 }
 
 .navbar__avatar-link {
-  display: block;
-  line-height: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+  color: inherit;
 }
 
 .navbar__avatar {
-  width: 2.25rem;
-  height: 2.25rem;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
   object-fit: cover;
+  border: 1px solid var(--borda-forte);
+  transition: border-color var(--transicao);
+}
+
+.navbar__avatar-link:hover .navbar__avatar {
+  border-color: var(--vinho);
 }
 
 .navbar__avatar--letra {
   display: grid;
   place-items: center;
-  background-color: var(--cor-marca);
-  color: var(--cor-marca-contraste);
-  font-size: 0.875rem;
-  font-weight: 700;
+  background: var(--vinho);
+  color: #fffdf9;
+  font-family: var(--fonte-titulo);
+  font-size: 1.05rem;
+  font-weight: 600;
+  border-color: transparent;
 }
 
-.navbar__usuario-nome {
-  display: none;
-  max-width: 10rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 0.9375rem;
-  font-weight: 600;
+:root[data-tema="escuro"] .navbar__avatar--letra {
+  color: #191410;
 }
 
 .navbar__papel {
-  display: none;
-  padding: 0.125rem 0.5rem;
-  background-color: var(--cor-superficie-alt);
-  border: 1px solid var(--cor-borda);
-  border-radius: 999px;
-  font-size: 0.6875rem;
+  padding: 3px 9px;
+  border-radius: var(--raio-total);
+  background: var(--ouro-fundo);
+  color: var(--ouro);
+  font-size: 0.66rem;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
-  color: var(--cor-texto-suave);
 }
 
 .navbar__sair {
-  display: none;
-  padding: 0.4rem 0.875rem;
-  background: none;
-  color: var(--cor-texto-suave);
-  border: 1px solid var(--cor-borda);
-  border-radius: var(--raio);
-  font-size: 0.875rem;
+  padding: 8px 12px;
+  background: transparent;
+  border: none;
+  border-radius: var(--raio-total);
+  font-size: 0.86rem;
+  color: var(--tinta-suave);
+  transition: color var(--transicao);
 }
 
 .navbar__sair:hover {
-  color: var(--cor-marca);
-  border-color: var(--cor-marca);
+  color: var(--vinho);
 }
 
 .navbar__entrar {
-  padding: 0.5rem 1.125rem;
-  background-color: var(--cor-marca);
-  color: var(--cor-marca-contraste);
-  border-radius: var(--raio);
-  font-size: 0.9375rem;
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
+  padding: 10px 20px;
+  font-size: 0.9rem;
 }
 
-.navbar__entrar:hover {
-  background-color: var(--cor-marca-clara);
-}
+/* ------------------------------------------------------------ HAMBÚRGUER */
 
 .navbar__menu {
-  width: 2.25rem;
-  height: 2.25rem;
-  display: grid;
-  place-items: center;
-  background: none;
-  color: var(--cor-texto);
-  border: 1px solid var(--cor-borda);
-  border-radius: var(--raio);
-  font-size: 1rem;
+  display: none;
 }
 
-/* ----- gaveta (celular) ----- */
-
-.navbar__gaveta {
+.navbar__hamburguer {
   display: flex;
   flex-direction: column;
-  padding: 0.5rem 1rem 1rem;
-  border-top: 1px solid var(--cor-borda);
+  justify-content: center;
+  gap: 4px;
+  width: 17px;
+  height: 14px;
+}
+
+.navbar__hamburguer span {
+  display: block;
+  height: 2px;
+  width: 100%;
+  border-radius: 2px;
+  background: currentColor;
+  transition: transform var(--transicao), opacity var(--transicao);
+}
+
+.navbar__hamburguer--x span:nth-child(1) {
+  transform: translateY(6px) rotate(45deg);
+}
+
+.navbar__hamburguer--x span:nth-child(2) {
+  opacity: 0;
+}
+
+.navbar__hamburguer--x span:nth-child(3) {
+  transform: translateY(-6px) rotate(-45deg);
+}
+
+/* ---------------------------------------------------------------- GAVETA */
+
+.navbar__gaveta {
+  display: none;
+  flex-direction: column;
+  padding: 8px 18px 18px;
+  background: var(--papel-alto);
+  border-bottom: 1px solid var(--borda);
+  box-shadow: var(--sombra-2);
+  animation: surgir 260ms cubic-bezier(0.32, 0.72, 0, 1) both;
 }
 
 .navbar__gaveta-link {
-  padding: 0.75rem 0.5rem;
-  background: none;
+  padding: 14px 8px;
+  background: transparent;
   border: none;
-  border-bottom: 1px solid var(--cor-borda);
-  color: var(--cor-texto);
+  border-bottom: 1px solid var(--borda);
   font-size: 1rem;
+  font-weight: 500;
   text-align: left;
   text-decoration: none;
+  color: var(--tinta);
+}
+
+.navbar__gaveta-link:last-child {
+  border-bottom: none;
 }
 
 .navbar__gaveta-link--ativo {
-  color: var(--cor-marca);
+  color: var(--vinho);
   font-weight: 600;
 }
 
 .navbar__gaveta-sair {
-  color: var(--cor-texto-suave);
-  border-bottom: none;
+  color: var(--tinta-suave);
 }
 
-/* A partir do tablet, os links cabem na barra e o menu some. */
-@media (min-width: 768px) {
-  .navbar__conteudo {
-    padding: 0.75rem 1.25rem;
+/* ---------------------------------------------------------------- MOBILE */
+
+@media (max-width: 900px) {
+  .navbar__links {
+    display: none;
   }
 
-  .navbar__links {
+  .navbar__menu {
+    display: grid;
+  }
+
+  .navbar__gaveta {
     display: flex;
   }
 
-  .navbar__usuario-nome,
-  .navbar__papel,
   .navbar__sair {
-    display: block;
+    display: none; /* fica na gaveta, para não espremer a barra */
   }
 
   .navbar__papel {
-    display: inline-block;
-  }
-
-  .navbar__menu,
-  .navbar__gaveta {
     display: none;
   }
 }
 
-@media (max-width: 400px) {
+@media (max-width: 420px) {
   .navbar__slogan {
     display: none;
+  }
+
+  .navbar__conteudo {
+    gap: 12px;
   }
 }

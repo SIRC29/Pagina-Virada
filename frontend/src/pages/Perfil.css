@@ -1,165 +1,230 @@
+/* =========================================================
+   MEU PERFIL
+   ========================================================= */
+
 .perfil {
-  max-width: 560px;
+  width: 100%;
+  max-width: 660px;
   margin: 0 auto;
-  padding: 1.5rem 1rem 4rem;
+  padding: 44px 24px 96px;
 }
 
 .perfil__estado {
-  padding: 4rem 1.25rem;
+  padding: 80px 24px;
   text-align: center;
-  color: var(--cor-texto-suave);
+  color: var(--tinta-media);
 }
 
 .perfil__titulo {
-  margin-bottom: 1.5rem;
-  font-size: clamp(1.5rem, 5vw, 2rem);
-  color: var(--cor-marca);
+  font-size: clamp(1.9rem, 4.5vw, 2.5rem);
+  margin-bottom: 24px;
 }
+
+/* ------------------------------------------------------------ IDENTIDADE */
 
 .perfil__identidade {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  padding: 1.25rem;
-  background-color: var(--cor-superficie);
-  border: 1px solid var(--cor-borda);
-  border-radius: var(--raio);
+  gap: 20px;
+  padding: 24px;
+  margin-bottom: 24px;
+  border-radius: var(--raio-g);
+  background:
+    radial-gradient(
+      110% 100% at 0% 0%,
+      color-mix(in srgb, var(--ouro-fundo) 65%, transparent),
+      transparent 60%
+    ),
+    var(--papel-alto);
+  border: 1px solid var(--borda);
+  box-shadow: var(--sombra-1);
 }
 
 .perfil__foto {
-  width: 4rem;
-  height: 4rem;
+  width: 76px;
+  height: 76px;
   flex-shrink: 0;
   border-radius: 50%;
   object-fit: cover;
+  border: 2px solid var(--papel-alto);
+  box-shadow: var(--sombra-2);
 }
 
 .perfil__foto--letra {
   display: grid;
   place-items: center;
-  background-color: var(--cor-marca);
-  color: var(--cor-marca-contraste);
+  background: var(--vinho);
+  color: #fffdf9;
   font-family: var(--fonte-titulo);
-  font-size: 1.5rem;
-  font-weight: 700;
+  font-size: 2rem;
+  font-weight: 600;
+}
+
+:root[data-tema="escuro"] .perfil__foto--letra {
+  color: #191410;
 }
 
 .perfil__nome {
-  margin: 0;
   font-family: var(--fonte-titulo);
-  font-size: 1.125rem;
-  font-weight: 700;
+  font-size: 1.35rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 .perfil__email {
-  margin: 0.125rem 0 0.5rem;
-  font-size: 0.875rem;
-  color: var(--cor-texto-suave);
-  overflow-wrap: anywhere;
+  font-size: 0.9rem;
+  color: var(--tinta-media);
 }
 
 .perfil__papel {
   display: inline-block;
-  padding: 0.125rem 0.625rem;
-  background-color: var(--cor-superficie-alt);
-  border: 1px solid var(--cor-borda);
-  border-radius: 999px;
-  font-size: 0.6875rem;
+  margin-top: 8px;
+  padding: 4px 11px;
+  border-radius: var(--raio-total);
+  background: var(--ouro-fundo);
+  color: var(--ouro);
+  font-size: 0.68rem;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--cor-texto-suave);
 }
+
+/* ---------------------------------------------------------------- FORM */
 
 .perfil__formulario {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
-  margin-top: 1.5rem;
-  padding: 1.25rem;
-  background-color: var(--cor-superficie);
-  border: 1px solid var(--cor-borda);
-  border-radius: var(--raio);
+  gap: 20px;
+  padding: 28px 26px;
+  background: var(--papel-alto);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-g);
 }
 
 .perfil__campo {
   display: flex;
   flex-direction: column;
-  gap: 0.375rem;
-  font-size: 0.875rem;
+  gap: 7px;
+  font-size: 0.82rem;
   font-weight: 600;
+  color: var(--tinta-media);
 }
 
 .perfil__campo input {
-  padding: 0.625rem 0.75rem;
-  background-color: var(--cor-fundo);
-  color: var(--cor-texto);
-  border: 1px solid var(--cor-borda);
-  border-radius: var(--raio);
+  padding: 12px 14px;
   font-size: 1rem;
   font-weight: 400;
-  outline: none;
+  color: var(--tinta);
+  background: var(--papel);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  transition:
+    border-color var(--transicao),
+    box-shadow var(--transicao);
 }
 
 .perfil__campo input:focus {
-  border-color: var(--cor-marca);
+  outline: none;
+  border-color: var(--vinho);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--vinho) 14%, transparent);
 }
 
 .perfil__campo input:disabled {
-  opacity: 0.6;
+  background: var(--papel-baixo);
+  color: var(--tinta-media);
   cursor: not-allowed;
 }
 
-.perfil__dica,
+.perfil__dica {
+  font-size: 0.78rem;
+  font-weight: 400;
+  color: var(--tinta-suave);
+}
+
 .perfil__tema {
-  margin: 0;
-  font-size: 0.8125rem;
-  font-weight: 400;
-  color: var(--cor-texto-suave);
-}
-
-.perfil__mensagem {
-  margin: 0;
-  padding: 0.75rem 0.875rem;
+  padding: 13px 15px;
   border-radius: var(--raio);
-  font-size: 0.875rem;
+  background: var(--papel);
+  border: 1px dashed var(--borda-forte);
+  font-size: 0.86rem;
   font-weight: 400;
+  line-height: 1.6;
+  color: var(--tinta-media);
 }
 
-.perfil__mensagem--erro {
-  background-color: color-mix(in srgb, var(--cor-marca) 12%, transparent);
-  color: var(--cor-marca);
-  border: 1px solid color-mix(in srgb, var(--cor-marca) 30%, transparent);
-}
-
-.perfil__mensagem--ok {
-  background-color: color-mix(in srgb, var(--cor-sucesso) 12%, transparent);
-  color: var(--cor-sucesso);
-  border: 1px solid color-mix(in srgb, var(--cor-sucesso) 30%, transparent);
-}
-
-.perfil__salvar {
-  align-self: flex-start;
-  padding: 0.75rem 2rem;
-  background-color: var(--cor-marca);
-  color: var(--cor-marca-contraste);
-  border: none;
-  border-radius: var(--raio);
-  font-size: 1rem;
+.perfil__tema strong {
+  color: var(--vinho);
   font-weight: 600;
 }
 
+/* ---------------------------------------------------------------- AVISOS */
+
+.perfil__mensagem {
+  padding: 12px 15px;
+  border-radius: var(--raio);
+  font-size: 0.88rem;
+  border: 1px solid transparent;
+}
+
+.perfil__mensagem--erro {
+  background: var(--erro-fundo);
+  color: var(--erro);
+  border-color: color-mix(in srgb, var(--erro) 22%, transparent);
+}
+
+.perfil__mensagem--ok {
+  background: var(--verde-fundo);
+  color: var(--verde);
+  border-color: color-mix(in srgb, var(--verde) 22%, transparent);
+}
+
+/* ---------------------------------------------------------------- BOTÃO */
+
+.perfil__salvar {
+  align-self: flex-start;
+  padding: 13px 28px;
+  background: var(--vinho);
+  border: none;
+  border-radius: var(--raio-total);
+  color: #fffdf9;
+  font-size: 0.96rem;
+  font-weight: 600;
+  box-shadow: var(--sombra-2);
+  transition:
+    background-color var(--transicao),
+    transform var(--transicao),
+    box-shadow var(--transicao);
+}
+
+:root[data-tema="escuro"] .perfil__salvar {
+  color: #191410;
+}
+
 .perfil__salvar:hover:not(:disabled) {
-  background-color: var(--cor-marca-clara);
+  background: var(--vinho-claro);
+  transform: translateY(-2px);
+  box-shadow: var(--sombra-3);
 }
 
 .perfil__salvar:disabled {
-  opacity: 0.6;
+  opacity: 0.55;
   cursor: not-allowed;
 }
 
-@media (min-width: 760px) {
-  .perfil {
-    padding: 2rem 1.25rem 4rem;
+/* ---------------------------------------------------------------- MOBILE */
+
+@media (max-width: 640px) {
+  .perfil__identidade {
+    flex-direction: column;
+    text-align: center;
+    gap: 14px;
+  }
+
+  .perfil__formulario {
+    padding: 22px 18px;
+  }
+
+  .perfil__salvar {
+    align-self: stretch;
   }
 }

@@ -1,68 +1,90 @@
+/* =========================================================
+   CALENDÁRIO DE RETIRADA
+   ========================================================= */
+
 .calendario {
-  padding: 1rem;
-  background-color: var(--cor-superficie);
-  border: 1px solid var(--cor-borda);
-  border-radius: var(--raio);
+  background: var(--papel-alto);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-g);
+  padding: 20px;
+  box-shadow: var(--sombra-1);
 }
+
+/* ---------------------------------------------------------------- TOPO */
 
 .calendario__cabecalho {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
-  margin-bottom: 0.875rem;
+  gap: 12px;
+  margin-bottom: 16px;
 }
 
 .calendario__mes {
-  font-size: 1.0625rem;
+  font-size: 1.15rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
-/* capitalize deixaria "Agosto De 2026"; queremos só a primeira letra. */
+/*
+  O mês vem do toLocaleDateString em minúsculas ("agosto de 2026"). Com
+  text-transform: capitalize o "De" também subiria; ::first-letter sobe
+  só a inicial, que é o que se quer.
+*/
 .calendario__mes::first-letter {
   text-transform: uppercase;
 }
 
 .calendario__navegar {
-  width: 2.25rem;
-  height: 2.25rem;
   display: grid;
   place-items: center;
-  background-color: var(--cor-superficie-alt);
-  color: var(--cor-texto);
-  border: 1px solid var(--cor-borda);
+  width: 36px;
+  height: 36px;
+  background: transparent;
+  border: 1px solid var(--borda);
   border-radius: 50%;
-  font-size: 1.25rem;
+  font-size: 1.3rem;
   line-height: 1;
+  color: var(--tinta-media);
+  transition:
+    color var(--transicao),
+    border-color var(--transicao),
+    background-color var(--transicao);
 }
 
-.calendario__navegar:hover:not(:disabled) {
-  border-color: var(--cor-marca);
-  color: var(--cor-marca);
+.calendario__navegar:hover {
+  color: var(--vinho);
+  border-color: var(--vinho);
+  background: var(--papel-baixo);
 }
 
-.calendario__navegar:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
-}
+/* ---------------------------------------------------------------- GRADE */
 
 .calendario__semana {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 0.25rem;
-  margin-bottom: 0.25rem;
-  font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.calendario__semana span {
   text-align: center;
-  color: var(--cor-texto-suave);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--tinta-suave);
 }
 
 .calendario__grade {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 0.25rem;
-  /* Sem isso, arrastar o dedo no celular rola a página em vez de selecionar. */
+  gap: 6px;
+
+  /*
+    Sem isto o navegador entende o arrasto como rolagem da página e o gesto
+    de escolher a data no celular nunca chega ao componente.
+  */
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -74,161 +96,175 @@
 
 .calendario__dia {
   position: relative;
-  aspect-ratio: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.125rem;
+  gap: 3px;
+  aspect-ratio: 1;
   padding: 0;
-  background-color: var(--cor-fundo);
-  color: var(--cor-texto);
+  background: var(--papel);
   border: 1px solid transparent;
-  border-radius: 8px;
-  font-size: 0.9375rem;
-  /* O alvo do toque é o botão inteiro, e não o número dentro dele. */
-  touch-action: none;
+  border-radius: var(--raio-p);
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: var(--tinta);
+  transition:
+    background-color var(--transicao),
+    color var(--transicao),
+    border-color var(--transicao),
+    transform var(--transicao);
 }
 
 .calendario__dia:hover:not(:disabled) {
-  border-color: var(--cor-marca);
+  background: var(--vinho-fundo);
+  border-color: var(--vinho);
+  transform: translateY(-1px);
 }
 
-.calendario__dia--hoje .calendario__numero {
-  font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.calendario__dia--passado {
-  color: var(--cor-texto-suave);
-  opacity: 0.4;
+.calendario__dia:disabled {
+  background: transparent;
+  color: var(--tinta-suave);
+  opacity: 0.42;
   cursor: not-allowed;
+}
+
+.calendario__numero {
+  line-height: 1;
+}
+
+/* Hoje ganha um ponto embaixo, não uma borda — a borda confunde com seleção. */
+.calendario__dia--hoje .calendario__numero::after {
+  content: "";
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--tinta-suave);
+}
+
+/* O primeiro dia possível — normalmente o lançamento — vem marcado a ouro. */
+.calendario__dia--lancamento:not(:disabled) {
+  border-color: var(--ouro);
+  background: var(--ouro-fundo);
+  font-weight: 700;
+}
+
+.calendario__dia--escolhido,
+.calendario__dia--escolhido:hover:not(:disabled) {
+  background: var(--vinho);
+  border-color: var(--vinho);
+  color: #fffdf9;
+  font-weight: 700;
+  box-shadow: var(--sombra-2);
+}
+
+:root[data-tema="escuro"] .calendario__dia--escolhido {
+  color: #191410;
+}
+
+.calendario__dia--escolhido .calendario__numero::after {
+  background: currentColor;
 }
 
 .calendario__dia--lotado {
-  background-color: var(--cor-superficie-alt);
-  color: var(--cor-texto-suave);
-  cursor: not-allowed;
+  background: var(--papel-baixo);
 }
 
-.calendario__dia--lotado .calendario__numero {
-  text-decoration: line-through;
-}
-
-.calendario__dia--selecionado {
-  background-color: var(--cor-marca);
-  color: var(--cor-marca-contraste);
-  border-color: var(--cor-marca);
-  border-radius: 0;
-}
-
-.calendario__dia--primeiro {
-  border-top-left-radius: 8px;
-  border-bottom-left-radius: 8px;
-}
-
-.calendario__dia--ultimo {
-  border-top-right-radius: 8px;
-  border-bottom-right-radius: 8px;
-}
-
+/* Barrinha de ocupação embaixo do número. */
 .calendario__ocupacao {
-  display: inline-flex;
-  align-items: center;
-  padding: 0 0.3125rem;
-  background-color: color-mix(in srgb, var(--cor-alerta) 22%, transparent);
-  color: var(--cor-alerta);
-  border-radius: 999px;
-  font-size: 0.625rem;
+  width: 60%;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    var(--ouro) calc(var(--ocupacao) * 100%),
+    color-mix(in srgb, var(--borda-forte) 60%, transparent) 0
+  );
+}
+
+.calendario__dia--escolhido .calendario__ocupacao {
+  background: linear-gradient(
+    90deg,
+    currentColor calc(var(--ocupacao) * 100%),
+    rgba(255, 255, 255, 0.35) 0
+  );
+}
+
+.calendario__cheio {
+  font-size: 0.55rem;
   font-weight: 700;
-  line-height: 1.4;
-  white-space: nowrap;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--tinta-suave);
 }
 
-/* Em telas estreitas o número sozinho já comunica; o texto entra no desktop. */
-.calendario__ocupacao-texto {
-  display: none;
-}
-
-.calendario__dia--selecionado .calendario__ocupacao {
-  background-color: color-mix(in srgb, var(--cor-marca-contraste) 25%, transparent);
-  color: var(--cor-marca-contraste);
-}
-
-.calendario__ajuda {
-  margin: 0.875rem 0 0;
-  font-size: 0.8125rem;
-  color: var(--cor-texto-suave);
-}
+/* ---------------------------------------------------------------- LEGENDA */
 
 .calendario__legenda {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem 1rem;
-  margin: 0.75rem 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: 0.75rem;
-  color: var(--cor-texto-suave);
+  gap: 16px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--borda);
+  font-size: 0.76rem;
+  color: var(--tinta-media);
 }
 
-.calendario__legenda li {
-  display: flex;
+.calendario__legenda-item {
+  display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: 6px;
 }
 
 .calendario__amostra {
-  width: 0.875rem;
-  height: 0.875rem;
-  border-radius: 4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
 }
 
 .calendario__amostra--livre {
-  background-color: var(--cor-fundo);
-  border: 1px solid var(--cor-borda);
+  background: var(--papel);
+  border: 1px solid var(--borda-forte);
 }
 
-.calendario__amostra--parcial {
-  background-color: color-mix(in srgb, var(--cor-alerta) 35%, transparent);
+.calendario__amostra--ocupado {
+  background: var(--ouro);
 }
 
-.calendario__amostra--lotado {
-  background-color: var(--cor-superficie-alt);
-  border: 1px solid var(--cor-borda);
+.calendario__amostra--indisponivel {
+  background: var(--papel-baixo);
+  border: 1px solid var(--borda);
+  opacity: 0.6;
 }
 
-.calendario__resumo {
-  margin: 0.875rem 0 0;
-  padding-top: 0.875rem;
-  border-top: 1px solid var(--cor-borda);
-  font-weight: 600;
-}
+/* ---------------------------------------------------------------- MOBILE */
 
-@media (min-width: 480px) {
+/*
+  Numa tela de 375px, cada casa precisa chegar perto dos 44px que o dedo
+  exige. O espaço vem de encolher o respiro lateral e o vão entre as casas —
+  a conta é 7 casas + 6 vãos dentro da largura útil.
+*/
+@media (max-width: 480px) {
   .calendario {
-    padding: 1.25rem;
-  }
-
-  .calendario__dia {
-    font-size: 1rem;
-  }
-
-  .calendario__ocupacao-texto {
-    display: inline;
-  }
-}
-
-/* Em telas bem estreitas, apertamos as folgas para o alvo de toque
-   de cada dia chegar perto dos 44px recomendados. */
-@media (max-width: 400px) {
-  .calendario {
-    padding: 0.75rem;
+    padding: 16px 8px;
   }
 
   .calendario__grade,
   .calendario__semana {
-    gap: 0.1875rem;
+    gap: 3px;
+  }
+
+  .calendario__dia {
+    font-size: 0.85rem;
+  }
+
+  .calendario__legenda {
+    gap: 12px;
+    padding-inline: 4px;
   }
 }

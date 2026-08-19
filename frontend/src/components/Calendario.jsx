@@ -1,161 +1,110 @@
 import { useRef } from 'react'
 import {
   diasDoMes,
-  diferencaEmDias,
+  formatarData,
   hoje,
   nomeDoMes,
   primeiroDiaDaSemana,
-  somarDias,
 } from '../utils/datas'
 import './Calendario.css'
 
 const DIAS_DA_SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
 
 /**
- * Calendário de seleção de período, no estilo de uma agenda.
+ * Calendário de retirada, no espírito do Google Agenda.
  *
- * A pessoa arrasta sobre os dias — com o dedo no celular ou com o mouse no
- * computador — e o intervalo vai sendo marcado. Usamos Pointer Events, que
- * tratam toque e mouse pelo mesmo caminho, em vez de duplicar a lógica.
+ * A reserva de pré-venda tem uma data só — o dia em que a pessoa vai ao
+ * balcão. Ainda assim o gesto de arrastar continua: no celular dá para
+ * correr o dedo pelos dias e soltar no escolhido, no computador o mesmo
+ * com o mouse. Quem preferir só tocar, toca; quem usa teclado, navega
+ * pelos botões normalmente.
  *
- * Cada dia mostra quantos exemplares já estão reservados. Não mostramos quem
- * reservou: o RLS não permite que um cliente leia a reserva de outro, e
- * expor nome e telefone de terceiros seria um vazamento de dados pessoais.
+ * O que aparece de outras pessoas é apenas quantas retiradas já estão
+ * marcadas em cada dia. Nome e contato de terceiros não chegam até aqui —
+ * a função do banco devolve contagem, e nada mais.
  */
 export default function Calendario({
   ano,
   mes,
   onMudarMes,
-  ocupacao = {},
-  capacidade,
-  inicio,
-  fim,
+  selecionado,
   onSelecionar,
-  maxIntervalo,
+  agenda = {},
+  capacidade = 12,
+  minimo,
+  maximo,
 }) {
-  const ancora = useRef(null)
-  const arrastou = useRef(false)
-  const grade = useRef(null)
+  // Guarda o dia sob o dedo durante o arrasto, antes de virar seleção.
+  const arrastando = useRef(false)
 
   const dias = diasDoMes(ano, mes)
   const vazios = primeiroDiaDaSemana(ano, mes)
   const hojeIso = hoje()
 
-  const mesAtual = new Date()
-  const noMesCorrente =
-    ano === mesAtual.getFullYear() && mes === mesAtual.getMonth()
+  /** Um dia só pode ser escolhido dentro da janela e com vaga no balcão. */
+  function situacao(dia) {
+    if (minimo && dia < minimo) return 'cedo'
+    if (maximo && dia > maximo) return 'tarde'
+    if ((agenda[dia] ?? 0) >= capacidade) return 'lotado'
 
-  function reservados(dia) {
-    return ocupacao[dia] ?? 0
-  }
-
-  function disponivel(dia) {
-    return dia >= hojeIso && reservados(dia) < capacidade
+    return 'livre'
   }
 
   /**
-   * Estende a seleção do dia âncora até onde o dedo/mouse está, respeitando
-   * o prazo máximo e parando antes de qualquer dia sem exemplar.
+   * Descobre o dia sob o ponteiro.
+   *
+   * Precisa ser pelo ponto, e não pelo evento: no toque, todo pointermove
+   * continua sendo entregue ao elemento onde o dedo encostou primeiro, então
+   * event.target apontaria sempre para o dia de origem.
    */
-  function estender(destino) {
-    const origem = ancora.current
-    const passo = destino < origem ? -1 : 1
-
-    let limite = origem
-
-    for (let i = 1; i <= maxIntervalo - 1; i += 1) {
-      const candidato = somarDias(origem, i * passo)
-
-      if (!disponivel(candidato)) break
-
-      limite = candidato
-
-      if (candidato === destino) break
-    }
-
-    const [a, b] = passo === -1 ? [limite, origem] : [origem, limite]
-
-    onSelecionar(a, b)
-  }
-
   function diaDoEvento(evento) {
     const alvo = document.elementFromPoint(evento.clientX, evento.clientY)
 
     return alvo?.closest('[data-dia]')?.dataset.dia ?? null
   }
 
+  function escolher(dia) {
+    if (!dia || situacao(dia) !== 'livre') return
+
+    onSelecionar(dia === selecionado ? null : dia)
+  }
+
   function aoPressionar(evento) {
-    const dia = evento.target.closest('[data-dia]')?.dataset.dia
+    const dia = diaDoEvento(evento)
 
-    if (!dia || !disponivel(dia)) return
+    if (!dia) return
 
-    // Impede que o gesto vire rolagem da página no celular.
-    evento.preventDefault()
+    arrastando.current = true
 
-    ancora.current = dia
-    arrastou.current = false
-
-    // A captura mantém o arrasto vivo mesmo se o dedo sair da grade.
+    // Sem a captura, o ponteiro que sai da grade para de mandar eventos e o
+    // arrasto morre no meio.
     try {
-      grade.current.setPointerCapture(evento.pointerId)
+      evento.currentTarget.setPointerCapture(evento.pointerId)
     } catch {
-      // Alguns navegadores recusam a captura; o arrasto continua funcionando.
+      // Alguns ponteiros sintéticos recusam a captura; o clique ainda funciona.
     }
-    onSelecionar(dia, dia)
+
+    escolher(dia)
   }
 
   function aoMover(evento) {
-    if (!ancora.current) return
+    if (!arrastando.current) return
 
     const dia = diaDoEvento(evento)
 
-    if (!dia || dia === ancora.current) return
-
-    arrastou.current = true
-    estender(dia)
+    if (dia && dia !== selecionado && situacao(dia) === 'livre') {
+      onSelecionar(dia)
+    }
   }
 
   function aoSoltar(evento) {
-    if (!ancora.current) return
+    arrastando.current = false
 
     try {
-      if (grade.current.hasPointerCapture(evento.pointerId)) {
-        grade.current.releasePointerCapture(evento.pointerId)
-      }
+      evento.currentTarget.releasePointerCapture(evento.pointerId)
     } catch {
-      // Nada a liberar.
+      // Idem: soltar uma captura que nunca existiu não é problema.
     }
-
-    ancora.current = null
-  }
-
-  // Teclado e leitores de tela: seleciona o dia sem depender do arrasto.
-  function aoClicar(dia) {
-    if (arrastou.current) return
-    if (!disponivel(dia)) return
-
-    onSelecionar(dia, dia)
-  }
-
-  function classeDoDia(dia) {
-    const classes = ['calendario__dia']
-
-    if (!disponivel(dia)) {
-      classes.push(
-        dia < hojeIso ? 'calendario__dia--passado' : 'calendario__dia--lotado',
-      )
-    }
-
-    if (dia === hojeIso) classes.push('calendario__dia--hoje')
-
-    if (inicio && fim && dia >= inicio && dia <= fim) {
-      classes.push('calendario__dia--selecionado')
-
-      if (dia === inicio) classes.push('calendario__dia--primeiro')
-      if (dia === fim) classes.push('calendario__dia--ultimo')
-    }
-
-    return classes.join(' ')
   }
 
   return (
@@ -164,8 +113,7 @@ export default function Calendario({
         <button
           type="button"
           className="calendario__navegar"
-          onClick={() => onMudarMes(mes === 0 ? ano - 1 : ano, (mes + 11) % 12)}
-          disabled={noMesCorrente}
+          onClick={() => onMudarMes(mes === 0 ? ano - 1 : ano, mes === 0 ? 11 : mes - 1)}
           aria-label="Mês anterior"
         >
           ‹
@@ -176,7 +124,7 @@ export default function Calendario({
         <button
           type="button"
           className="calendario__navegar"
-          onClick={() => onMudarMes(mes === 11 ? ano + 1 : ano, (mes + 1) % 12)}
+          onClick={() => onMudarMes(mes === 11 ? ano + 1 : ano, mes === 11 ? 0 : mes + 1)}
           aria-label="Próximo mês"
         >
           ›
@@ -191,78 +139,82 @@ export default function Calendario({
 
       <div
         className="calendario__grade"
-        ref={grade}
         onPointerDown={aoPressionar}
         onPointerMove={aoMover}
         onPointerUp={aoSoltar}
         onPointerCancel={aoSoltar}
       >
+        {/* Casas vazias até o primeiro dia cair na coluna certa. */}
         {Array.from({ length: vazios }, (_, indice) => (
           <span key={`vazio-${indice}`} className="calendario__vazio" />
         ))}
 
         {dias.map((dia) => {
-          const ocupados = reservados(dia)
-          const numero = Number(dia.slice(-2))
+          const estado = situacao(dia)
+          const agendadas = agenda[dia] ?? 0
+          const escolhido = dia === selecionado
+          const ehHoje = dia === hojeIso
+          const ehLancamento = dia === minimo
+
+          const ocupacao = Math.min(agendadas / capacidade, 1)
 
           return (
             <button
               key={dia}
               type="button"
               data-dia={dia}
-              className={classeDoDia(dia)}
-              disabled={!disponivel(dia)}
-              onClick={() => aoClicar(dia)}
-              title={
-                ocupados > 0
-                  ? `${ocupados} de ${capacidade} exemplares reservados`
-                  : 'Todos os exemplares livres'
-              }
+              disabled={estado !== 'livre'}
+              aria-pressed={escolhido}
+              aria-label={`${formatarData(dia)}${
+                estado === 'livre'
+                  ? `, ${agendadas} de ${capacidade} retiradas marcadas`
+                  : ', indisponível'
+              }`}
+              className={[
+                'calendario__dia',
+                escolhido ? 'calendario__dia--escolhido' : '',
+                ehHoje ? 'calendario__dia--hoje' : '',
+                ehLancamento ? 'calendario__dia--lancamento' : '',
+                estado === 'lotado' ? 'calendario__dia--lotado' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              onClick={() => escolher(dia)}
             >
-              <span className="calendario__numero">{numero}</span>
+              <span className="calendario__numero">{Number(dia.slice(8))}</span>
 
-              {ocupados > 0 && (
-                <span className="calendario__ocupacao">
-                  {ocupados}
-                  <span className="calendario__ocupacao-texto">
-                    {' '}
-                    reservado{ocupados > 1 ? 's' : ''}
-                  </span>
-                </span>
+              {/* Barrinha de ocupação: o quanto o balcão já está tomado. */}
+              {estado === 'livre' && agendadas > 0 && (
+                <span
+                  className="calendario__ocupacao"
+                  style={{ '--ocupacao': ocupacao }}
+                />
+              )}
+
+              {estado === 'lotado' && (
+                <span className="calendario__cheio">cheio</span>
               )}
             </button>
           )
         })}
       </div>
 
-      <p className="calendario__ajuda">
-        Arraste sobre os dias para escolher o período — até {maxIntervalo} dias.
-      </p>
+      <footer className="calendario__legenda">
+        <span className="calendario__legenda-item">
+          <i className="calendario__amostra calendario__amostra--livre" />
+          livre
+        </span>
 
-      <ul className="calendario__legenda">
-        <li>
-          <span className="calendario__amostra calendario__amostra--livre" />
-          Exemplares livres
-        </li>
+        <span className="calendario__legenda-item">
+          <i className="calendario__amostra calendario__amostra--ocupado" />
+          com retiradas
+        </span>
 
-        <li>
-          <span className="calendario__amostra calendario__amostra--parcial" />
-          Parcialmente reservado
-        </li>
-
-        <li>
-          <span className="calendario__amostra calendario__amostra--lotado" />
-          Sem exemplares
-        </li>
-      </ul>
-
-      {inicio && fim && (
-        <p className="calendario__resumo" role="status">
-          {inicio === fim
-            ? 'Retirada e devolução no mesmo dia'
-            : `${diferencaEmDias(inicio, fim) + 1} dias selecionados`}
-        </p>
-      )}
+        <span className="calendario__legenda-item">
+          <i className="calendario__amostra calendario__amostra--indisponivel" />
+          indisponível
+        </span>
+      </footer>
     </div>
   )
 }

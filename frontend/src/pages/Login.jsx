@@ -72,6 +72,22 @@ export default function Login() {
 
   return (
     <main className="login">
+      {/* Painel decorativo: some no celular, onde o formulário é o assunto. */}
+      <aside className="login__arte" aria-hidden="true">
+        <div className="login__arte-conteudo">
+          <p className="olho">Livraria Página Virada</p>
+
+          <p className="login__citacao">
+            Um livro reservado é um encontro marcado.
+          </p>
+
+          <p className="login__arte-nota">
+            Garanta lançamentos antes de chegarem à loja e escolha o dia de
+            passar no balcão.
+          </p>
+        </div>
+      </aside>
+
       <div className="login__cartao">
         <Link to="/" className="login__marca">
           <span aria-hidden="true">📖</span> Página Virada

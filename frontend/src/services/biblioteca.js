@@ -1,16 +1,22 @@
 /**
- * Consulta a bibliotecas externas para trazer título, autor, capa e descrição
- * reais, evitando que o livreiro digite tudo à mão ao cadastrar um exemplar.
+ * Consulta a bibliotecas externas para trazer título, autor, capa, sinopse
+ * e — quando existe — preço, evitando que o livreiro digite tudo à mão.
  *
  * Duas fontes, com a mesma saída:
  *
  *   Google Books  — usada quando existe VITE_GOOGLE_BOOKS_API_KEY no .env.
- *                   Traz descrições em português e é a fonte prevista no
- *                   projeto (a coluna livros.google_books_id existe por isso).
+ *                   É a única das duas que publica preço de venda, e traz
+ *                   sinopse em português já na busca.
  *
- *   Open Library  — usada quando não há chave. Não exige cadastro e cobre
- *                   capa, autor, editora, ano e ISBN, mas as descrições são
- *                   irregulares e muitas vezes só existem em inglês.
+ *   Open Library  — usada quando não há chave, e também quando o Google
+ *                   recusa a consulta. Não exige cadastro e cobre capa,
+ *                   autor, editora, ano, páginas e ISBN, mas não tem preço
+ *                   e traz a sinopse só na segunda consulta.
+ *
+ * IMPORTANTE: o Google Books não atende requisição anônima. A cota diária
+ * de um projeto sem chave é literalmente zero, e a resposta vem 429. Por
+ * isso a Open Library é o padrão: assim a tela de importação funciona no
+ * dia da apresentação mesmo sem ninguém ter criado chave nenhuma.
  *
  * O retorno das duas segue exatamente as colunas de public.livros, então
  * quem chama não precisa saber de onde veio o dado.
@@ -25,15 +31,40 @@ export const NOME_DA_FONTE = {
   openlibrary: 'Open Library',
 }
 
-/** Busca títulos na biblioteca externa configurada. */
+/**
+ * Busca títulos na biblioteca externa.
+ *
+ * Devolve { itens, fonte, aviso }: `fonte` é quem respondeu de fato, que
+ * nem sempre é quem foi consultado primeiro. Se o Google falhar, caímos na
+ * Open Library em vez de deixar o livreiro na mão — o aviso conta o que
+ * aconteceu, sem transformar isso em erro de tela.
+ */
 export async function buscarLivros(termo) {
   const busca = termo.trim()
 
-  if (busca.length < 3) return []
+  if (busca.length < 3) return { itens: [], fonte: fonteAtiva, aviso: '' }
 
-  return fonteAtiva === 'google'
-    ? buscarNoGoogle(busca)
-    : buscarNaOpenLibrary(busca)
+  if (fonteAtiva === 'google') {
+    try {
+      return {
+        itens: await buscarNoGoogle(busca),
+        fonte: 'google',
+        aviso: '',
+      }
+    } catch (problema) {
+      return {
+        itens: await buscarNaOpenLibrary(busca),
+        fonte: 'openlibrary',
+        aviso: `${problema.message} Resultados vindos da Open Library.`,
+      }
+    }
+  }
+
+  return {
+    itens: await buscarNaOpenLibrary(busca),
+    fonte: 'openlibrary',
+    aviso: '',
+  }
 }
 
 // ---------------------------------------------------------------- Google
@@ -42,8 +73,10 @@ async function buscarNoGoogle(termo) {
   const url = new URL('https://www.googleapis.com/books/v1/volumes')
 
   url.searchParams.set('q', termo)
-  url.searchParams.set('maxResults', '12')
+  url.searchParams.set('maxResults', '20')
   url.searchParams.set('langRestrict', 'pt')
+  // O preço só aparece quando a consulta declara o país da loja.
+  url.searchParams.set('country', 'BR')
   url.searchParams.set('key', CHAVE_GOOGLE)
 
   const resposta = await fetch(url)
@@ -51,18 +84,19 @@ async function buscarNoGoogle(termo) {
   if (!resposta.ok) {
     throw new Error(
       resposta.status === 429
-        ? 'A cota diária do Google Books foi atingida.'
-        : `Não foi possível consultar o Google Books (${resposta.status}).`,
+        ? 'A cota do Google Books foi atingida.'
+        : `O Google Books recusou a consulta (${resposta.status}).`,
     )
   }
 
   const dados = await resposta.json()
 
-  return (dados.items ?? []).map(mapearDoGoogle)
+  return (dados.items ?? []).map(mapearDoGoogle).filter((livro) => livro.capa_url)
 }
 
 function mapearDoGoogle(item) {
   const info = item.volumeInfo ?? {}
+  const venda = item.saleInfo ?? {}
 
   const isbn = (info.industryIdentifiers ?? []).find(
     (identificador) => identificador.type === 'ISBN_13',
@@ -75,8 +109,13 @@ function mapearDoGoogle(item) {
     editora: info.publisher ?? null,
     isbn: isbn?.identifier ?? null,
     ano_publicacao: anoDaData(info.publishedDate),
-    descricao: info.description ?? null,
+    paginas: info.pageCount ?? null,
+    descricao: limparHtml(info.description),
     capa_url: capaDoGoogle(info.imageLinks),
+    // Só aproveitamos o preço quando ele vem em real: converter moeda por
+    // conta própria seria inventar um número que a livraria não combinou.
+    preco:
+      venda.listPrice?.currencyCode === 'BRL' ? venda.listPrice.amount : null,
     fonte: 'google',
   }
 }
@@ -86,8 +125,23 @@ function capaDoGoogle(imagens) {
 
   if (!endereco) return null
 
-  // O Google devolve http e uma borda enrolada que fica estranha no card.
-  return endereco.replace('http://', 'https://').replace('&edge=curl', '')
+  // O Google devolve http, uma borda enrolada que fica estranha no card e
+  // uma miniatura pequena. zoom=1 pede a versão maior do mesmo arquivo.
+  return endereco
+    .replace('http://', 'https://')
+    .replace('&edge=curl', '')
+    .replace('&zoom=5', '&zoom=1')
+}
+
+/** As sinopses do Google vêm com <p> e <br> no meio do texto. */
+function limparHtml(texto) {
+  if (!texto) return null
+
+  return texto
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/\s{3,}/g, '\n\n')
+    .trim()
 }
 
 // ----------------------------------------------------------- Open Library
@@ -96,10 +150,10 @@ async function buscarNaOpenLibrary(termo) {
   const url = new URL('https://openlibrary.org/search.json')
 
   url.searchParams.set('q', termo)
-  url.searchParams.set('limit', '12')
+  url.searchParams.set('limit', '20')
   url.searchParams.set(
     'fields',
-    'key,title,author_name,cover_i,first_publish_year,isbn,publisher,language',
+    'key,title,author_name,cover_i,first_publish_year,isbn,publisher,number_of_pages_median',
   )
 
   const resposta = await fetch(url)
@@ -112,9 +166,8 @@ async function buscarNaOpenLibrary(termo) {
 
   const dados = await resposta.json()
 
-  return (dados.docs ?? [])
-    .filter((doc) => doc.cover_i)
-    .map(mapearDaOpenLibrary)
+  // Sem capa o título não rende vitrine, e a vitrine é o produto aqui.
+  return (dados.docs ?? []).filter((doc) => doc.cover_i).map(mapearDaOpenLibrary)
 }
 
 function mapearDaOpenLibrary(doc) {
@@ -127,8 +180,10 @@ function mapearDaOpenLibrary(doc) {
     editora: doc.publisher?.[0] ?? null,
     isbn: (doc.isbn ?? []).find((codigo) => codigo.length === 13) ?? null,
     ano_publicacao: doc.first_publish_year ?? null,
+    paginas: doc.number_of_pages_median ?? null,
     descricao: null, // vem depois, em obterDescricao()
     capa_url: `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg`,
+    preco: null, // a Open Library é catálogo de acervo, não de loja
     fonte: 'openlibrary',
   }
 }
@@ -138,7 +193,7 @@ function mapearDaOpenLibrary(doc) {
  *
  * A busca não devolve descrição, só a página da obra — por isso deixamos
  * esta consulta para o momento em que o livreiro escolhe o livro, e não
- * para cada item da lista de resultados.
+ * para cada um dos vinte resultados da lista.
  */
 export async function obterDescricao(livro) {
   if (livro.descricao) return livro.descricao
@@ -154,9 +209,13 @@ export async function obterDescricao(livro) {
     const obra = await resposta.json()
 
     // A API às vezes devolve texto puro, às vezes um objeto { value }.
-    return typeof obra.description === 'string'
-      ? obra.description
-      : (obra.description?.value ?? null)
+    const descricao =
+      typeof obra.description === 'string'
+        ? obra.description
+        : (obra.description?.value ?? null)
+
+    // Muitas sinopses trazem a fonte colada no fim, entre colchetes.
+    return descricao ? descricao.replace(/\s*\(\[source\]\[\d+\]\)/g, '').trim() : null
   } catch {
     return null
   }
