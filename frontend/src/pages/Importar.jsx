@@ -6,9 +6,14 @@ import {
   obterDescricao,
 } from '../services/biblioteca'
 import { adicionarLivro, listarCategorias } from '../services/livros'
+import { hospedarCapa } from '../services/capas'
+import { buscarTrecho } from '../services/trechos'
 import { formatarMoeda } from '../utils/moeda'
 import { hoje } from '../utils/datas'
 import './Importar.css'
+
+/** O mesmo teto do serviço de trechos, para a tela avisar antes de cortar. */
+const LIMITE_TRECHO = 1800
 
 /**
  * Busca títulos numa biblioteca externa e acrescenta ao acervo da livraria.
@@ -40,7 +45,15 @@ export default function Importar() {
     precoPrevenda: '',
     dataLancamento: '',
     novidade: false,
+    trecho: '',
+    fonteTrecho: null,
   })
+
+  // Estado do trecho de degustação.
+  const [autorizado, setAutorizado] = useState(false)
+  const [buscandoTrecho, setBuscandoTrecho] = useState(false)
+  const [recadoTrecho, setRecadoTrecho] = useState('')
+  const [alertaDireitos, setAlertaDireitos] = useState(false)
 
   useEffect(() => {
     listarCategorias()
@@ -99,7 +112,54 @@ export default function Importar() {
       precoPrevenda: '',
       dataLancamento: '',
       novidade: false,
+      trecho: '',
+      fonteTrecho: null,
     }))
+
+    // A declaração de direitos é por título: trocar de livro zera tudo.
+    setAutorizado(false)
+    setRecadoTrecho('')
+    setAlertaDireitos(false)
+  }
+
+  /**
+   * Vai atrás das primeiras páginas no Internet Archive.
+   *
+   * O resultado NÃO é salvo direto: cai na caixa de texto para o livreiro
+   * conferir. O texto vem de OCR, costuma começar no prefácio em vez do
+   * capítulo um, e é ele quem sabe onde o livro realmente começa.
+   */
+  async function procurarTrecho() {
+    setRecadoTrecho('')
+    setAlertaDireitos(false)
+    setBuscandoTrecho(true)
+
+    try {
+      const achado = await buscarTrecho({
+        titulo: selecionado.titulo,
+        autor: selecionado.autor,
+      })
+
+      if (!achado) {
+        setRecadoTrecho(
+          'Nada digitalizado com texto para este título. Peça o trecho à editora e cole aqui.',
+        )
+        return
+      }
+
+      setFormulario((atual) => ({
+        ...atual,
+        trecho: achado.texto,
+        fonteTrecho: achado.fonte,
+      }))
+
+      setAlertaDireitos(achado.avisoDireitos)
+      setRecadoTrecho(`Trecho de: ${achado.fonte}. Confira antes de salvar.`)
+    } catch (problema) {
+      setRecadoTrecho(problema.message)
+    } finally {
+      setBuscandoTrecho(false)
+    }
   }
 
   async function confirmar(evento) {
@@ -125,6 +185,12 @@ export default function Importar() {
     setSalvando(true)
 
     try {
+      // A capa é copiada para o nosso Storage ANTES de gravar o livro, para
+      // o acervo já nascer apontando para um endereço rápido. Se a cópia
+      // falhar, hospedarCapa devolve a URL original e o título entra assim
+      // mesmo — capa lenta não pode impedir a venda.
+      const capa = await hospedarCapa(selecionado.capa_url, selecionado.titulo)
+
       const livro = await adicionarLivro({
         google_books_id: selecionado.google_books_id,
         titulo: selecionado.titulo,
@@ -134,13 +200,15 @@ export default function Importar() {
         ano_publicacao: selecionado.ano_publicacao,
         paginas: selecionado.paginas,
         descricao: selecionado.descricao,
-        capa_url: selecionado.capa_url,
+        capa_url: capa,
         categoria_id: formulario.categoriaId,
         quantidade_total: Number(formulario.quantidade),
         preco,
         preco_prevenda: precoPrevenda,
         data_lancamento: formulario.dataLancamento || null,
         lancamento: formulario.novidade,
+        trecho: formulario.trecho.trim() || null,
+        fonte_trecho: formulario.trecho.trim() ? formulario.fonteTrecho : null,
       })
 
       setAdicionado(livro)
@@ -339,6 +407,77 @@ export default function Importar() {
                   Marcar como novidade na vitrine
                 </label>
               </div>
+
+              {/* ------------------------------- TRECHO DE DEGUSTAÇÃO */}
+              <section className="trecho">
+                <div className="trecho__topo">
+                  <h4 className="trecho__titulo">Primeiras páginas</h4>
+
+                  {formulario.trecho && (
+                    <span className="trecho__contador">
+                      {formulario.trecho.length}/{LIMITE_TRECHO}
+                    </span>
+                  )}
+                </div>
+
+                <p className="campo__dica">
+                  Aparece na página do livro como amostra de leitura. Deixe
+                  vazio se não quiser mostrar nenhum.
+                </p>
+
+                <label className="trecho__declaracao">
+                  <input
+                    type="checkbox"
+                    checked={autorizado}
+                    onChange={(evento) => setAutorizado(evento.target.checked)}
+                  />
+
+                  <span>
+                    Declaro que este título está em <strong>domínio
+                    público</strong> ou que a livraria tem autorização da
+                    editora para publicar um trecho.
+                  </span>
+                </label>
+
+                <div className="trecho__acoes">
+                  <button
+                    type="button"
+                    className="botao botao--contorno"
+                    onClick={procurarTrecho}
+                    disabled={!autorizado || buscandoTrecho}
+                  >
+                    {buscandoTrecho
+                      ? 'Procurando…'
+                      : 'Buscar no Internet Archive'}
+                  </button>
+
+                  <span className="campo__dica">
+                    Pode levar até 20 segundos.
+                  </span>
+                </div>
+
+                {alertaDireitos && (
+                  <p className="aviso aviso--alerta" role="alert">
+                    O arquivo traz aviso de direitos autorais. Isso é comum em
+                    reedição de clássico (o copyright é da edição), mas
+                    confira antes de publicar.
+                  </p>
+                )}
+
+                {recadoTrecho && !alertaDireitos && (
+                  <p className="campo__dica trecho__recado">{recadoTrecho}</p>
+                )}
+
+                <textarea
+                  className="campo__entrada trecho__caixa"
+                  value={formulario.trecho}
+                  onChange={(evento) =>
+                    alterar('trecho', evento.target.value.slice(0, LIMITE_TRECHO))
+                  }
+                  rows={8}
+                  placeholder="Cole aqui as primeiras linhas, ou use o botão acima e depois apare o começo até o capítulo um."
+                />
+              </section>
 
               <div className="escolhido__acoes">
                 <button

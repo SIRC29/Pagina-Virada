@@ -8,7 +8,22 @@ import { supabase } from './supabaseClient'
  * restrita a bibliotecário e administrador pela policy de insert.
  */
 
-/** O select do catálogo já traz o nome da categoria junto, sem consulta extra. */
+/**
+ * Colunas da vitrine.
+ *
+ * Listadas uma a uma em vez de `*` para deixar `trecho` de fora: são até
+ * 1.800 caracteres por título que a lista não usa — só a página do livro
+ * usa. Com onze títulos isso é quase 20 KB carregados à toa em cada
+ * abertura do site, e o número cresce junto com o acervo.
+ */
+const CAMPOS_LISTA = `
+  id, titulo, autor, editora, ano_publicacao, paginas, isbn,
+  descricao, capa_url, categoria_id, quantidade_total, quantidade_disponivel,
+  preco, preco_prevenda, data_lancamento, lancamento,
+  categorias(nome)
+`
+
+/** A página do livro precisa de tudo, inclusive o trecho de degustação. */
 const CAMPOS = '*, categorias(nome)'
 
 /**
@@ -32,7 +47,7 @@ export async function listarCategorias() {
 }
 
 export async function listarLivros({ busca = '', categoriaId = null } = {}) {
-  let consulta = supabase.from('livros').select(CAMPOS).eq('ativo', true)
+  let consulta = supabase.from('livros').select(CAMPOS_LISTA).eq('ativo', true)
 
   if (categoriaId) {
     consulta = consulta.eq('categoria_id', categoriaId)
@@ -58,6 +73,45 @@ export async function obterLivro(id) {
     .eq('id', id)
     .eq('ativo', true)
     .maybeSingle()
+
+  if (error) throw new Error(error.message)
+
+  return data
+}
+
+/**
+ * Troca o endereço da capa de um título.
+ *
+ * Usado pelo painel para migrar as capas que ainda apontam para fora — ver
+ * services/capas.js para o porquê.
+ */
+export async function atualizarCapa(id, capaUrl) {
+  const { data, error } = await supabase
+    .from('livros')
+    .update({ capa_url: capaUrl, atualizado_em: new Date().toISOString() })
+    .eq('id', id)
+    .select('id, titulo, capa_url')
+    .single()
+
+  if (error) {
+    throw new Error(
+      error.message.includes('row-level security')
+        ? 'Sua conta não tem permissão para alterar livros.'
+        : error.message,
+    )
+  }
+
+  return data
+}
+
+/** Títulos cuja capa ainda é servida por outro site. */
+export async function listarCapasExternas() {
+  const { data, error } = await supabase
+    .from('livros')
+    .select('id, titulo, capa_url')
+    .not('capa_url', 'is', null)
+    .not('capa_url', 'like', '%/storage/v1/object/public/capas/%')
+    .order('titulo')
 
   if (error) throw new Error(error.message)
 

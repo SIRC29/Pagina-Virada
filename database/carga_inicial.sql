@@ -69,7 +69,9 @@ insert into public.livros (
     data_lancamento,
     quantidade_total,
     quantidade_disponivel,
-    lancamento
+    lancamento,
+    trecho,
+    fonte_trecho
 )
 select
     v.titulo,
@@ -86,7 +88,17 @@ select
     v.data_lancamento,
     v.quantidade_total,
     v.quantidade_total,
-    v.data_lancamento > current_date
+    v.data_lancamento > current_date,
+    -- Só Dom Casmurro vem com trecho: Machado morreu em 1908, então a obra
+    -- é de domínio público. O texto foi conferido contra a digitalização da
+    -- Câmara dos Deputados no Internet Archive. Para os demais títulos, o
+    -- trecho é buscado ou digitado na tela de importação.
+    case when v.titulo = 'Dom Casmurro' then
+'Uma noite destas, vindo da cidade para o Engenho Novo, encontrei num trem da Central um rapaz aqui do bairro, que eu conheço de vista e de chapéu. Cumprimentou-me, sentou-se ao pé de mim, falou da lua e dos ministros, e acabou recitando-me versos. A viagem era curta, e os versos pode ser que não fossem inteiramente maus.'
+    end,
+    case when v.titulo = 'Dom Casmurro'
+        then 'Internet Archive — Edições Câmara dos Deputados'
+    end
 from (values
     -- ---------------------------------------------------------------
     -- EM PRÉ-VENDA — data de lançamento no futuro

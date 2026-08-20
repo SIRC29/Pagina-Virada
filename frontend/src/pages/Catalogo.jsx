@@ -19,6 +19,21 @@ export default function Catalogo() {
   const [busca, setBusca] = useState('')
   const [categoriaId, setCategoriaId] = useState(null)
 
+  /*
+    Duas variáveis para a mesma busca: `busca` acompanha cada tecla, para o
+    campo responder na hora; `buscaAtiva` só muda quando a pessoa para de
+    digitar. Sem isso, escrever "machado" disparava sete consultas ao banco
+    — e a resposta da terceira podia chegar depois da sétima, repintando a
+    vitrine com o resultado errado.
+  */
+  const [buscaAtiva, setBuscaAtiva] = useState('')
+
+  useEffect(() => {
+    const relogio = setTimeout(() => setBuscaAtiva(busca), 280)
+
+    return () => clearTimeout(relogio)
+  }, [busca])
+
   const blocoPrevenda = useRevelar()
   const blocoAcervo = useRevelar()
 
@@ -33,7 +48,7 @@ export default function Catalogo() {
 
     setCarregando(true)
 
-    listarLivros({ busca, categoriaId })
+    listarLivros({ busca: buscaAtiva, categoriaId })
       .then((resultado) => {
         // Evita atualizar o estado se o componente já saiu da tela.
         if (cancelado) return
@@ -51,7 +66,7 @@ export default function Catalogo() {
     return () => {
       cancelado = true
     }
-  }, [busca, categoriaId])
+  }, [buscaAtiva, categoriaId])
 
   // Separar aqui, e não no banco, evita uma segunda consulta: a vitrine já
   // trouxe todos os títulos, e o que muda é só como eles são agrupados.
@@ -66,7 +81,7 @@ export default function Catalogo() {
     }
   }, [livros])
 
-  const filtrando = Boolean(busca || categoriaId)
+  const filtrando = Boolean(buscaAtiva || categoriaId)
 
   function reservar(livro) {
     const destino = `/reservar/${livro.id}`
@@ -129,6 +144,7 @@ export default function Catalogo() {
                 className="botao botao--fantasma"
                 onClick={() => {
                   setBusca('')
+                  setBuscaAtiva('')
                   setCategoriaId(null)
                 }}
               >

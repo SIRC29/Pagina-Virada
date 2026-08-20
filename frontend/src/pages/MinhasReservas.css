@@ -142,6 +142,44 @@
   color: var(--tinta-media);
 }
 
+/* ------------------------------------------------------------ PENDÊNCIA */
+
+.pendencia {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: var(--raio);
+  background: var(--alerta-fundo);
+  border: 1px solid color-mix(in srgb, var(--alerta) 30%, transparent);
+}
+
+.pendencia__texto {
+  flex: 1;
+  min-width: 220px;
+  font-size: 0.86rem;
+  line-height: 1.55;
+  color: var(--alerta);
+}
+
+.pendencia__texto strong {
+  display: block;
+}
+
+.pendencia__botao {
+  flex-shrink: 0;
+  padding: 10px 20px;
+  font-size: 0.88rem;
+}
+
+.reserva-item__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 .reserva-item__cancelar {
   align-self: flex-start;
   padding: 9px 18px;

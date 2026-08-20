@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { useTema } from '../contexts/ThemeContext'
+import { enviarAvatar, removerAvatar } from '../services/avatar'
 import './Perfil.css'
 
 /** Aplica a máscara (00) 00000-0000 conforme a pessoa digita. */
@@ -21,7 +22,7 @@ function formatarTelefone(valor) {
 }
 
 export default function Perfil() {
-  const { usuario, perfil, atualizarPerfil } = useAuth()
+  const { usuario, perfil, atualizarPerfil, definirPerfil } = useAuth()
   const { tema } = useTema()
 
   const [nome, setNome] = useState('')
@@ -29,6 +30,10 @@ export default function Perfil() {
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')
   const [salvo, setSalvo] = useState(false)
+
+  const [enviandoFoto, setEnviandoFoto] = useState(false)
+  const [erroFoto, setErroFoto] = useState('')
+  const campoArquivo = useRef(null)
 
   useEffect(() => {
     if (perfil?.nome) setNome(perfil.nome)
@@ -57,6 +62,40 @@ export default function Perfil() {
     }
   }
 
+  async function escolherFoto(evento) {
+    const arquivo = evento.target.files?.[0]
+
+    if (!arquivo) return
+
+    setErroFoto('')
+    setEnviandoFoto(true)
+
+    try {
+      definirPerfil(await enviarAvatar(arquivo))
+    } catch (problema) {
+      setErroFoto(problema.message)
+    } finally {
+      setEnviandoFoto(false)
+
+      // Zerar o campo permite reenviar o mesmo arquivo depois de um erro —
+      // sem isso o navegador entende que nada mudou e não dispara o evento.
+      if (campoArquivo.current) campoArquivo.current.value = ''
+    }
+  }
+
+  async function tirarFoto() {
+    setErroFoto('')
+    setEnviandoFoto(true)
+
+    try {
+      definirPerfil(await removerAvatar())
+    } catch (problema) {
+      setErroFoto(problema.message)
+    } finally {
+      setEnviandoFoto(false)
+    }
+  }
+
   if (!perfil) {
     return <p className="perfil__estado">Carregando seu perfil…</p>
   }
@@ -66,25 +105,68 @@ export default function Perfil() {
       <h1 className="perfil__titulo">Meu perfil</h1>
 
       <div className="perfil__identidade">
-        {perfil.foto_url ? (
-          <img
-            className="perfil__foto"
-            src={perfil.foto_url}
-            alt={`Foto de ${perfil.nome}`}
-          />
-        ) : (
-          <span className="perfil__foto perfil__foto--letra">
-            {(perfil.nome ?? '?').charAt(0).toUpperCase()}
-          </span>
-        )}
+        <div className="perfil__foto-area">
+          {perfil.foto_url ? (
+            <img
+              className="perfil__foto"
+              src={perfil.foto_url}
+              alt={`Foto de ${perfil.nome}`}
+            />
+          ) : (
+            <span className="perfil__foto perfil__foto--letra">
+              {(perfil.nome ?? '?').charAt(0).toUpperCase()}
+            </span>
+          )}
 
-        <div>
+          {/*
+            O input de arquivo fica escondido dentro do label: o controle
+            nativo do navegador não aceita estilo, e o label é o jeito
+            acessível de trocá-lo por um botão nosso — clique e teclado
+            continuam funcionando.
+          */}
+          <label className="perfil__trocar">
+            {enviandoFoto ? 'Enviando…' : 'Trocar foto'}
+
+            <input
+              ref={campoArquivo}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif"
+              onChange={escolherFoto}
+              disabled={enviandoFoto}
+            />
+          </label>
+        </div>
+
+        <div className="perfil__identidade-dados">
           <p className="perfil__nome">{perfil.nome}</p>
           <p className="perfil__email">{usuario?.email}</p>
 
           <span className="perfil__papel">{perfil.role}</span>
+
+          <p className="perfil__foto-dica">
+            JPG, PNG, WEBP ou GIF, até 2 MB.
+            {perfil.foto_url && (
+              <>
+                {' '}
+                <button
+                  type="button"
+                  className="perfil__remover"
+                  onClick={tirarFoto}
+                  disabled={enviandoFoto}
+                >
+                  Remover foto
+                </button>
+              </>
+            )}
+          </p>
         </div>
       </div>
+
+      {erroFoto && (
+        <p className="perfil__mensagem perfil__mensagem--erro" role="alert">
+          {erroFoto}
+        </p>
+      )}
 
       <form className="perfil__formulario" onSubmit={salvar}>
         <label className="perfil__campo">

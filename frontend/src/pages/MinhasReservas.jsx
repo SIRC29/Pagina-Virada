@@ -189,18 +189,42 @@ export default function MinhasReservas() {
                     </p>
                   )}
 
-                  {podeCancelar(reserva) && (
-                    <button
-                      type="button"
-                      className="botao botao--contorno reserva-item__cancelar"
-                      onClick={() => cancelar(reserva.id)}
-                      disabled={cancelando === reserva.id}
-                    >
-                      {cancelando === reserva.id
-                        ? 'Cancelando…'
-                        : 'Cancelar reserva'}
-                    </button>
+                  {/*
+                    Reserva sem pagamento é reserva frágil, e o cliente
+                    precisa saber disso antes de perder o exemplar — não
+                    depois. O aviso vem junto do caminho para resolver.
+                  */}
+                  {reserva.status === 'aguardando_pagamento' && (
+                    <div className="pendencia">
+                      <p className="pendencia__texto">
+                        <strong>Pagamento ainda não confirmado.</strong> Sua
+                        reserva não está garantida: se a livraria precisar do
+                        exemplar, ele pode ser liberado para outro leitor.
+                      </p>
+
+                      <Link
+                        to={`/pagamento/${reserva.id}`}
+                        className="botao botao--primario pendencia__botao"
+                      >
+                        Pagar agora
+                      </Link>
+                    </div>
                   )}
+
+                  <div className="reserva-item__acoes">
+                    {podeCancelar(reserva) && (
+                      <button
+                        type="button"
+                        className="botao botao--contorno reserva-item__cancelar"
+                        onClick={() => cancelar(reserva.id)}
+                        disabled={cancelando === reserva.id}
+                      >
+                        {cancelando === reserva.id
+                          ? 'Cancelando…'
+                          : 'Cancelar reserva'}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </li>
             )

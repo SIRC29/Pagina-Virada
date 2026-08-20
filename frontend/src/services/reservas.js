@@ -121,6 +121,106 @@ export async function obterAgenda(inicio, fim, livroId = null) {
   return agenda
 }
 
+/** Uma reserva específica — usada pela tela de pagamento. */
+export async function obterReserva(id) {
+  const { data, error } = await supabase
+    .from('reservas')
+    .select(CAMPOS)
+    .eq('id', id)
+    .maybeSingle()
+
+  if (error) throw new Error(traduzir(error.message))
+
+  return data
+}
+
+/**
+ * Grava o pagamento simulado.
+ *
+ * Este projeto não movimenta dinheiro: não há adquirente, não se pede
+ * número de cartão e nada é cobrado. O que a tela faz é registrar a escolha
+ * do cliente e dar a reserva por confirmada.
+ *
+ * Num sistema real, quem escreveria valor_pago seria o retorno do provedor
+ * de pagamento — nunca o navegador de quem está comprando.
+ */
+export async function registrarPagamento(id, { meio, parcelas = 1, valor }) {
+  const { data, error } = await supabase
+    .from('reservas')
+    .update({
+      status: 'confirmada',
+      meio_pagamento: meio,
+      parcelas: meio === 'credito' ? parcelas : 1,
+      valor_pago: valor,
+      pago_em: new Date().toISOString(),
+      atualizado_em: new Date().toISOString(),
+    })
+    .eq('id', id)
+    .select(CAMPOS)
+    .single()
+
+  if (error) throw new Error(traduzir(error.message))
+
+  return data
+}
+
+/* ------------------------------------------------------ PAINEL DO LIVREIRO */
+
+/**
+ * Todas as reservas com retirada marcada no período.
+ *
+ * Não filtramos por usuario_id de propósito: aqui o RLS é que decide. Para
+ * um cliente, a policy devolve só as dele; para bibliotecário e
+ * administrador, devolve todas. A mesma consulta serve aos dois, e a
+ * fronteira continua sendo o banco.
+ */
+export async function listarPorPeriodo(inicio, fim) {
+  const { data, error } = await supabase
+    .from('reservas')
+    .select(CAMPOS)
+    .gte('data_retirada', inicio)
+    .lte('data_retirada', fim)
+    .order('data_retirada')
+    .order('criado_em')
+
+  if (error) throw new Error(traduzir(error.message))
+
+  return data
+}
+
+/** O livreiro muda o estado da reserva no balcão. */
+export async function mudarStatus(id, status) {
+  const { data, error } = await supabase
+    .from('reservas')
+    .update({ status, atualizado_em: new Date().toISOString() })
+    .eq('id', id)
+    .select(CAMPOS)
+    .single()
+
+  if (error) throw new Error(traduzir(error.message))
+
+  return data
+}
+
+/** O livreiro confirma que o dinheiro entrou no balcão. */
+export async function confirmarRecebimento(id, valor) {
+  const { data, error } = await supabase
+    .from('reservas')
+    .update({
+      status: 'confirmada',
+      valor_pago: valor,
+      pago_em: new Date().toISOString(),
+      atualizado_em: new Date().toISOString(),
+    })
+    .eq('id', id)
+    .select(CAMPOS)
+    .single()
+
+  if (error) throw new Error(traduzir(error.message))
+
+  return data
+}
+
 /** Traduz os erros que o cliente pode realmente encontrar. */
 function traduzir(mensagem) {
   if (mensagem.includes('Could not find the function')) {

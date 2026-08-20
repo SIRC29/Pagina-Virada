@@ -148,6 +148,82 @@
   accent-color: var(--vinho);
 }
 
+/* ------------------------------------------------- TRECHO DE DEGUSTAÇÃO */
+
+.trecho {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 18px;
+  border-top: 1px solid var(--borda);
+}
+
+.trecho__topo {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.trecho__titulo {
+  font-family: var(--fonte-titulo);
+  font-size: 1.02rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.trecho__contador {
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--tinta-suave);
+}
+
+.trecho__declaracao {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--raio);
+  background: var(--papel);
+  border: 1px solid var(--borda);
+  font-size: 0.84rem;
+  line-height: 1.55;
+  color: var(--tinta-media);
+  cursor: pointer;
+}
+
+.trecho__declaracao input {
+  margin-top: 2px;
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  accent-color: var(--vinho);
+}
+
+.trecho__declaracao strong {
+  color: var(--tinta);
+}
+
+.trecho__acoes {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.trecho__recado {
+  color: var(--tinta-media);
+}
+
+.trecho__caixa {
+  width: 100%;
+  resize: vertical;
+  font-family: var(--fonte-titulo);
+  font-size: 0.92rem;
+  line-height: 1.7;
+}
+
 .escolhido__acoes {
   display: flex;
   flex-wrap: wrap;

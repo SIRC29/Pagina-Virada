@@ -441,6 +441,84 @@
   text-align: center;
 }
 
+/* ------------------------------------------------------------ DEGUSTAÇÃO */
+
+.degustacao {
+  margin-top: 56px;
+}
+
+.degustacao__cabecalho {
+  margin-bottom: 20px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--borda);
+}
+
+/*
+  Uma folha de papel, não um card de interface: medida de linha curta,
+  entrelinha larga e a serifada do título fazendo o corpo do texto. É a
+  única parte do site onde a pessoa vai ler de verdade.
+*/
+.degustacao__pagina {
+  max-width: 62ch;
+  padding: 40px clamp(24px, 4vw, 48px);
+  background: var(--papel-alto);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-g);
+  box-shadow: var(--sombra-1);
+  font-family: var(--fonte-titulo);
+  font-size: 1.06rem;
+  line-height: 1.85;
+  color: var(--tinta);
+  hyphens: auto;
+}
+
+.degustacao__pagina p {
+  text-indent: 1.6em;
+  text-align: justify;
+}
+
+.degustacao__pagina p + p {
+  margin-top: 2px;
+}
+
+/* O primeiro parágrafo abre sem recuo, com capitular — como em livro. */
+.degustacao__abertura {
+  text-indent: 0 !important;
+}
+
+.degustacao__abertura::first-letter {
+  float: left;
+  margin: 0.06em 0.09em 0 0;
+  font-size: 3.1em;
+  line-height: 0.82;
+  font-weight: 600;
+  color: var(--vinho);
+}
+
+.degustacao__fonte {
+  margin-top: 28px;
+  padding-top: 16px;
+  border-top: 1px solid var(--borda);
+  font-family: var(--fonte-texto);
+  font-size: 0.78rem;
+  line-height: 1.55;
+  color: var(--tinta-suave);
+  text-indent: 0 !important;
+  text-align: left !important;
+}
+
+@media (max-width: 640px) {
+  .degustacao__pagina {
+    padding: 28px 20px;
+    font-size: 1.02rem;
+    line-height: 1.75;
+  }
+
+  .degustacao__pagina p {
+    text-align: left;
+  }
+}
+
 /* ------------------------------------------------------------ COMPROVANTE */
 
 .reserva--comprovante {

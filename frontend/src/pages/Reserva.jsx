@@ -605,7 +605,51 @@ export default function Reserva() {
           </section>
         </form>
       </div>
+
+      {livro.trecho && <Degustacao livro={livro} />}
     </main>
+  )
+}
+
+/* ------------------------------------------------------------ DEGUSTAÇÃO */
+
+/**
+ * As primeiras páginas do livro.
+ *
+ * Vem da coluna livros.trecho, gravada na importação — não é buscada aqui.
+ * Fosse buscada, a página esperaria um site de terceiro para renderizar, e
+ * um trecho de amostra não vale esse risco.
+ */
+function Degustacao({ livro }) {
+  const paragrafos = livro.trecho.split('\n\n').filter(Boolean)
+
+  return (
+    <section className="degustacao">
+      <header className="degustacao__cabecalho">
+        <p className="olho">Antes de decidir</p>
+        <h2 className="titulo-secao">
+          Leia as <span className="enfase">primeiras páginas</span>
+        </h2>
+      </header>
+
+      <div className="degustacao__pagina">
+        {paragrafos.map((paragrafo, indice) => (
+          <p
+            key={indice}
+            className={indice === 0 ? 'degustacao__abertura' : undefined}
+          >
+            {paragrafo}
+          </p>
+        ))}
+
+        {livro.fonte_trecho && (
+          <p className="degustacao__fonte">
+            Texto: {livro.fonte_trecho}. Trecho de amostra — a obra completa
+            está no exemplar.
+          </p>
+        )}
+      </div>
+    </section>
   )
 }
 
@@ -691,9 +735,24 @@ function Comprovante({ reserva, livro, configuracoes }) {
         )}
 
         <div className="comprovante__acoes">
-          <Link to="/minhas-reservas" className="botao botao--primario">
-            Ver minhas reservas
-          </Link>
+          {/*
+            Quem combinou adiantar valor sai daqui direto para o pagamento:
+            é o passo que transforma a reserva em exemplar garantido, e
+            enterrá-lo atrás de "minhas reservas" só aumenta a chance de a
+            pessoa esquecer e perder o livro.
+          */}
+          {semAdiantamento ? (
+            <Link to="/minhas-reservas" className="botao botao--primario">
+              Ver minhas reservas
+            </Link>
+          ) : (
+            <Link
+              to={`/pagamento/${reserva.id}`}
+              className="botao botao--primario"
+            >
+              Pagar {formatarMoeda(reserva.valor_sinal)}
+            </Link>
+          )}
 
           <Link to="/" className="botao botao--contorno">
             Continuar navegando

@@ -44,7 +44,10 @@ export async function buscarLivros(termo) {
 
   if (busca.length < 3) return { itens: [], fonte: fonteAtiva, aviso: '' }
 
-  if (fonteAtiva === 'google') {
+  // Chave recusada não melhora sozinha durante a sessão. Depois da primeira
+  // negativa paramos de bater na porta: cada busca custava uma requisição
+  // condenada e repetia o mesmo aviso longo na tela.
+  if (fonteAtiva === 'google' && !chaveRecusada) {
     try {
       return {
         itens: await buscarNoGoogle(busca),
@@ -52,10 +55,13 @@ export async function buscarLivros(termo) {
         aviso: '',
       }
     } catch (problema) {
+      chaveRecusada = problema.chaveInvalida === true
+      motivoDaRecusa = problema.message
+
       return {
         itens: await buscarNaOpenLibrary(busca),
         fonte: 'openlibrary',
-        aviso: `${problema.message} Resultados vindos da Open Library.`,
+        aviso: problema.message,
       }
     }
   }
@@ -63,9 +69,18 @@ export async function buscarLivros(termo) {
   return {
     itens: await buscarNaOpenLibrary(busca),
     fonte: 'openlibrary',
-    aviso: '',
+    aviso: chaveRecusada ? motivoDaRecusa : '',
   }
 }
+
+/**
+ * Memória da recusa, viva só enquanto a aba estiver aberta.
+ *
+ * Corrigir a chave no Google Cloud e recarregar a página zera isto — que é
+ * exatamente o momento em que faz sentido tentar de novo.
+ */
+let chaveRecusada = false
+let motivoDaRecusa = ''
 
 // ---------------------------------------------------------------- Google
 
@@ -82,16 +97,76 @@ async function buscarNoGoogle(termo) {
   const resposta = await fetch(url)
 
   if (!resposta.ok) {
-    throw new Error(
-      resposta.status === 429
-        ? 'A cota do Google Books foi atingida.'
-        : `O Google Books recusou a consulta (${resposta.status}).`,
-    )
+    // explicarFalha devolve o Error pronto, com a marca de chave inválida.
+    throw await explicarFalha(resposta)
   }
 
   const dados = await resposta.json()
 
   return (dados.items ?? []).map(mapearDoGoogle).filter((livro) => livro.capa_url)
+}
+
+/**
+ * Transforma a recusa do Google em uma frase que diz o que fazer.
+ *
+ * "recusou a consulta (400)" não ajuda ninguém: o mesmo 400 sai para chave
+ * inexistente, chave recém-criada que ainda não propagou e Books API
+ * desativada no projeto. A própria resposta do Google diz qual é — só
+ * precisa ser lida e traduzida.
+ */
+async function explicarFalha(resposta) {
+  let motivo = ''
+
+  try {
+    const corpo = await resposta.json()
+    motivo = corpo?.error?.message ?? ''
+  } catch {
+    // Resposta sem JSON: seguimos só com o código.
+  }
+
+  if (/API key not valid/i.test(motivo)) {
+    return recusa(
+      'Chave do Google Books inválida — usando a Open Library. Ative a Books API no projeto da chave.',
+      true,
+    )
+  }
+
+  if (/has not been used|is disabled|SERVICE_DISABLED/i.test(motivo)) {
+    return recusa(
+      'A Books API não está ativada no projeto desta chave — usando a Open Library.',
+      true,
+    )
+  }
+
+  if (/referer|referrer|blocked/i.test(motivo)) {
+    return recusa(
+      'A chave do Google Books está restrita a outros endereços — usando a Open Library.',
+      true,
+    )
+  }
+
+  if (resposta.status === 429) {
+    return recusa('Cota do Google Books atingida — usando a Open Library.', false)
+  }
+
+  return recusa(
+    `Google Books indisponível (${resposta.status}) — usando a Open Library.`,
+    false,
+  )
+}
+
+/**
+ * Monta o erro marcando se vale desistir da chave pelo resto da sessão.
+ *
+ * Cota estourada volta amanhã; chave inválida só volta se alguém mexer no
+ * Google Cloud. A diferença decide se insistimos a cada busca ou não.
+ */
+function recusa(mensagem, chaveInvalida) {
+  const erro = new Error(mensagem)
+
+  erro.chaveInvalida = chaveInvalida
+
+  return erro
 }
 
 function mapearDoGoogle(item) {

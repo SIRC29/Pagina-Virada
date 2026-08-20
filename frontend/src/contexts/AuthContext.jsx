@@ -146,6 +146,10 @@ export function AuthProvider({ children }) {
     entrarComGoogle,
     sair,
     atualizarPerfil,
+    // O envio da foto grava direto na tabela (services/avatar.js), então
+    // devolve o perfil já atualizado: isto é o que o coloca na barra do topo
+    // sem uma segunda ida ao banco.
+    definirPerfil: setPerfil,
   }
 
   return <AuthContext.Provider value={valor}>{children}</AuthContext.Provider>

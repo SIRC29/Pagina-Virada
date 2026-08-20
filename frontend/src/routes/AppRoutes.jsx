@@ -4,6 +4,8 @@ import Catalogo from '../pages/Catalogo'
 import Importar from '../pages/Importar'
 import Login from '../pages/Login'
 import MinhasReservas from '../pages/MinhasReservas'
+import Pagamento from '../pages/Pagamento'
+import Painel from '../pages/Painel'
 import Perfil from '../pages/Perfil'
 import Reserva from '../pages/Reserva'
 import RotaPorPapel from './RotaPorPapel'
@@ -27,12 +29,14 @@ export default function AppRoutes() {
         <Route element={<RotaProtegida />}>
           <Route path="/reservar/:livroId" element={<Reserva />} />
           <Route path="/minhas-reservas" element={<MinhasReservas />} />
+          <Route path="/pagamento/:reservaId" element={<Pagamento />} />
           <Route path="/perfil" element={<Perfil />} />
         </Route>
 
         <Route
           element={<RotaPorPapel papeis={['bibliotecario', 'administrador']} />}
         >
+          <Route path="/painel" element={<Painel />} />
           <Route path="/importar" element={<Importar />} />
         </Route>
       </Route>

@@ -28,7 +28,9 @@ alter table public.livros
     add column if not exists preco            numeric(10,2),
     add column if not exists preco_prevenda   numeric(10,2),
     add column if not exists data_lancamento  date,
-    add column if not exists paginas          integer;
+    add column if not exists paginas          integer,
+    add column if not exists trecho           text,
+    add column if not exists fonte_trecho     text;
 
 comment on column public.livros.preco is
     'Preço de capa, em reais. Sem preço o título não pode ser reservado.';
@@ -36,6 +38,10 @@ comment on column public.livros.preco_prevenda is
     'Preço promocional durante a pré-venda. Quando nulo, vale o preço de capa.';
 comment on column public.livros.data_lancamento is
     'Dia em que o título chega à loja. No futuro = pré-venda; passado ou nulo = pronta-entrega.';
+comment on column public.livros.trecho is
+    'Primeiras páginas, para o leitor experimentar antes de comprar. Guardado aqui, e não buscado na hora: a vitrine não pode depender de um site de terceiro para renderizar.';
+comment on column public.livros.fonte_trecho is
+    'De onde veio o trecho. Crédito obrigatório quando o texto vem de acervo digital.';
 
 -- O preço não pode ser negativo, e a promoção não pode passar do preço de capa.
 alter table public.livros drop constraint if exists livros_preco_check;

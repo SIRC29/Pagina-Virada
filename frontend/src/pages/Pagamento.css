@@ -1,0 +1,379 @@
+/* =========================================================
+   PAGAMENTO (SIMULADO)
+   ========================================================= */
+
+.pagamento {
+  padding: 32px 0 96px;
+}
+
+.pagamento__esqueleto {
+  height: 520px;
+}
+
+.pagamento--aviso {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  padding-top: 56px;
+}
+
+.pagamento__caminho {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 22px;
+  font-size: 0.85rem;
+  color: var(--tinta-suave);
+}
+
+.pagamento__caminho a {
+  color: var(--tinta-media);
+  text-decoration: none;
+}
+
+.pagamento__caminho a:hover {
+  color: var(--vinho);
+}
+
+.pagamento__grade {
+  display: grid;
+  grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
+  align-items: start;
+  gap: 36px;
+}
+
+/* ---------------------------------------------------------------- RESUMO */
+
+.pagamento__resumo {
+  position: sticky;
+  top: 96px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 28px 26px;
+  border-radius: var(--raio-g);
+  background:
+    radial-gradient(
+      110% 90% at 0% 0%,
+      color-mix(in srgb, var(--ouro-fundo) 60%, transparent),
+      transparent 58%
+    ),
+    var(--papel-alto);
+  border: 1px solid var(--borda);
+  box-shadow: var(--sombra-2);
+}
+
+.pagamento__codigo {
+  font-family: ui-monospace, "SF Mono", "Cascadia Code", monospace;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--vinho);
+}
+
+.pagamento__livro {
+  font-size: 1.35rem;
+  margin-top: 2px;
+}
+
+.pagamento__valor {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 18px 0 6px;
+  padding-top: 18px;
+  border-top: 1px solid var(--borda);
+}
+
+.pagamento__valor-rotulo {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--tinta-suave);
+}
+
+.pagamento__valor-numero {
+  font-family: var(--fonte-titulo);
+  font-size: 2.3rem;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+  color: var(--vinho);
+}
+
+/* ---------------------------------------------------------------- QR */
+
+.pagamento__qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin: 18px 0 0;
+  padding: 18px;
+  background: var(--papel-alto);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+}
+
+.pagamento__qr img {
+  width: 168px;
+  height: 168px;
+  border-radius: var(--raio-p);
+}
+
+.pagamento__qr figcaption {
+  font-size: 0.76rem;
+  line-height: 1.5;
+  text-align: center;
+  color: var(--tinta-suave);
+}
+
+.pagamento__pix {
+  margin-top: 12px;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--tinta-suave);
+  word-break: break-all;
+}
+
+/* ---------------------------------------------------------------- MEIOS */
+
+.pagamento__meios {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* O aviso de simulação precisa ser impossível de não ver. */
+.pagamento__simulacao {
+  padding: 12px 16px;
+  border-radius: var(--raio);
+  background: var(--papel-baixo);
+  border: 1px dashed var(--borda-forte);
+  font-size: 0.84rem;
+  line-height: 1.55;
+  color: var(--tinta-media);
+}
+
+.meios {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.meio {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  background: var(--papel-alto);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  cursor: pointer;
+  transition:
+    border-color var(--transicao),
+    background-color var(--transicao),
+    box-shadow var(--transicao),
+    transform var(--transicao);
+}
+
+.meio:hover {
+  border-color: var(--borda-forte);
+  transform: translateY(-1px);
+}
+
+.meio--ativo {
+  border-color: var(--vinho);
+  background: var(--vinho-fundo);
+  box-shadow: 0 0 0 1px var(--vinho);
+}
+
+.meio input {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  accent-color: var(--vinho);
+}
+
+.meio__icone {
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.meio__texto {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.meio__nome {
+  font-weight: 600;
+  font-size: 1rem;
+}
+
+.meio__detalhe {
+  font-size: 0.84rem;
+  color: var(--tinta-media);
+}
+
+/* ---------------------------------------------------------------- PARCELAS */
+
+.parcelas {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.parcelas__opcoes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.parcelas__botao {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px;
+  background: var(--papel-alto);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  text-align: left;
+  transition:
+    border-color var(--transicao),
+    background-color var(--transicao);
+}
+
+.parcelas__botao strong {
+  font-size: 0.98rem;
+  font-weight: 600;
+}
+
+.parcelas__botao span {
+  font-size: 0.78rem;
+  color: var(--tinta-suave);
+}
+
+.parcelas__botao--ativo {
+  border-color: var(--vinho);
+  background: var(--vinho-fundo);
+}
+
+.parcelas__botao--ativo strong {
+  color: var(--vinho);
+}
+
+.pagamento__depois {
+  align-self: center;
+  font-size: 0.88rem;
+  color: var(--tinta-suave);
+  text-decoration: none;
+}
+
+.pagamento__depois:hover {
+  color: var(--vinho);
+}
+
+/* ---------------------------------------------------------------- RECIBO */
+
+.recibo {
+  width: 100%;
+  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 40px 32px;
+  text-align: center;
+  background: var(--papel-alto);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-g);
+  box-shadow: var(--sombra-3);
+  animation: surgir 460ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+.recibo__marca {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: var(--verde-fundo);
+  color: var(--verde);
+  font-size: 1.7rem;
+  font-weight: 700;
+}
+
+.recibo__titulo {
+  font-size: 1.8rem;
+}
+
+.recibo__linhas {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 6px 0 0;
+  padding-top: 18px;
+  border-top: 1px solid var(--borda);
+}
+
+.recibo__linhas > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.recibo__linhas dt {
+  font-size: 0.88rem;
+  color: var(--tinta-suave);
+}
+
+.recibo__linhas dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.recibo__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: 100%;
+}
+
+.recibo__acoes .botao {
+  flex: 1;
+  min-width: 160px;
+}
+
+/* ---------------------------------------------------------------- MOBILE */
+
+@media (max-width: 900px) {
+  .pagamento__grade {
+    grid-template-columns: 1fr;
+    gap: 22px;
+  }
+
+  .pagamento__resumo {
+    position: static;
+  }
+}
+
+@media (max-width: 520px) {
+  .pagamento__resumo,
+  .recibo {
+    padding: 22px 18px;
+  }
+
+  .pagamento__valor-numero {
+    font-size: 1.9rem;
+  }
+
+  .parcelas__opcoes {
+    grid-template-columns: 1fr;
+  }
+}

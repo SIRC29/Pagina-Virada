@@ -90,17 +90,32 @@ export default function Navbar() {
   // Até o perfil carregar, mostramos o e-mail para a barra não ficar vazia.
   const nomeExibido = perfil?.nome ?? usuario?.email ?? ''
 
+  const livreiro =
+    perfil?.role === 'bibliotecario' || perfil?.role === 'administrador'
+
+  /*
+    O mesmo lugar na barra muda de significado conforme quem olha.
+
+    Cliente vê "Minhas reservas" e vai para a própria lista de compras.
+    Livreiro vê "Reservas" e vai para a agenda do balcão — a loja inteira,
+    em calendário. Quem atende não trabalha na própria lista, e ter os dois
+    itens lado a lado só criava dúvida sobre qual era qual.
+
+    A rota /minhas-reservas continua de pé para o livreiro que tiver uma
+    compra pessoal; ela só sai da barra.
+  */
   const links = [
     { para: '/', rotulo: 'Vitrine' },
-    ...(autenticado
+    ...(autenticado && !livreiro
+      ? [{ para: '/minhas-reservas', rotulo: 'Minhas reservas' }]
+      : []),
+    ...(livreiro
       ? [
-          { para: '/minhas-reservas', rotulo: 'Minhas reservas' },
-          { para: '/perfil', rotulo: 'Perfil' },
+          { para: '/painel', rotulo: 'Reservas' },
+          { para: '/importar', rotulo: 'Importar' },
         ]
       : []),
-    ...(perfil?.role === 'bibliotecario' || perfil?.role === 'administrador'
-      ? [{ para: '/importar', rotulo: 'Importar' }]
-      : []),
+    ...(autenticado ? [{ para: '/perfil', rotulo: 'Perfil' }] : []),
   ]
 
   return (
