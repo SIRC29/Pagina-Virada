@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient'
+import { comTentativas } from './rede'
 
 /**
  * Catálogo — tabelas public.livros e public.categorias.
@@ -35,18 +36,35 @@ function limparTermo(termo) {
 }
 
 export async function listarCategorias() {
-  const { data, error } = await supabase
-    .from('categorias')
-    .select('id, nome')
-    .eq('ativo', true)
-    .order('nome')
+  return comTentativas(async () => {
+    const { data, error } = await supabase
+      .from('categorias')
+      .select('id, nome')
+      .eq('ativo', true)
+      .order('nome')
 
-  if (error) throw new Error(error.message)
+    if (error) throw error
 
-  return data
+    return data
+  })
 }
 
+/**
+ * Os títulos da vitrine.
+ *
+ * Envolvida em comTentativas porque esta é A consulta do site: se ela falhar,
+ * não há vitrine. Uma oscilação de rede não pode deixar a loja de portas
+ * fechadas quando tentar de novo resolveria.
+ *
+ * Repare que não há paginação: a vitrine mostra o acervo inteiro de uma vez,
+ * que é o comportamento pedido. O PostgREST corta em 1.000 linhas por
+ * padrão — se o acervo passar disso, é aqui que entra a paginação.
+ */
 export async function listarLivros({ busca = '', categoriaId = null } = {}) {
+  return comTentativas(() => consultarLivros({ busca, categoriaId }))
+}
+
+async function consultarLivros({ busca, categoriaId }) {
   let consulta = supabase.from('livros').select(CAMPOS_LISTA).eq('ativo', true)
 
   if (categoriaId) {
@@ -61,22 +79,26 @@ export async function listarLivros({ busca = '', categoriaId = null } = {}) {
 
   const { data, error } = await consulta.order('titulo')
 
-  if (error) throw new Error(error.message)
+  // Propagamos o erro inteiro, e não só a mensagem: comTentativas precisa do
+  // status HTTP para saber se vale insistir.
+  if (error) throw error
 
   return data
 }
 
 export async function obterLivro(id) {
-  const { data, error } = await supabase
-    .from('livros')
-    .select(CAMPOS)
-    .eq('id', id)
-    .eq('ativo', true)
-    .maybeSingle()
+  return comTentativas(async () => {
+    const { data, error } = await supabase
+      .from('livros')
+      .select(CAMPOS)
+      .eq('id', id)
+      .eq('ativo', true)
+      .maybeSingle()
 
-  if (error) throw new Error(error.message)
+    if (error) throw error
 
-  return data
+    return data
+  })
 }
 
 /**

@@ -484,13 +484,24 @@ img {
 /* ---------------------------------------------------------------- ANIMAÇÃO */
 
 /*
-  Revelação na rolagem. O estado inicial só é aplicado quando o JS marca o
-  elemento com data-revelar — assim, se o script falhar, o conteúdo
-  continua visível em vez de sumir da página.
+  Revelação na rolagem.
+
+  Só esconde o que estiver explicitamente marcado como "oculto", e essa marca
+  é escrita pelo hooks/useRevelar.js no momento em que ele assume o elemento.
+  A regra nunca casa com o HTML sozinho.
+
+  A diferença importa: a versão anterior escondia qualquer `[data-revelar]`, e
+  bastou o observador não ser criado para a vitrine inteira ficar invisível
+  ocupando nove mil pixels de página. Aqui, se o JavaScript falhar, o pior que
+  acontece é a animação não rodar.
 */
-[data-revelar] {
+[data-revelar="oculto"] {
   opacity: 0;
   transform: translateY(22px);
+}
+
+[data-revelar="oculto"],
+[data-revelar="visivel"] {
   transition:
     opacity var(--transicao-lenta),
     transform var(--transicao-lenta);

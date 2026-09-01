@@ -37,11 +37,17 @@ export default function Catalogo() {
   const blocoPrevenda = useRevelar()
   const blocoAcervo = useRevelar()
 
+  /*
+    Contador que serve de gatilho manual: mudar seu valor faz os efeitos de
+    carregamento rodarem de novo. É o que o botão "Tentar de novo" mexe.
+  */
+  const [tentativa, setTentativa] = useState(0)
+
   useEffect(() => {
     listarCategorias()
       .then(setCategorias)
       .catch((problema) => setErro(problema.message))
-  }, [])
+  }, [tentativa])
 
   useEffect(() => {
     let cancelado = false
@@ -66,7 +72,7 @@ export default function Catalogo() {
     return () => {
       cancelado = true
     }
-  }, [buscaAtiva, categoriaId])
+  }, [buscaAtiva, categoriaId, tentativa])
 
   // Separar aqui, e não no banco, evita uma segunda consulta: a vitrine já
   // trouxe todos os títulos, e o que muda é só como eles são agrupados.
@@ -175,10 +181,26 @@ export default function Catalogo() {
           </div>
         </section>
 
+        {/*
+          Erro com saída. Uma tela que só informa a falha deixa a pessoa sem
+          nada a fazer além de recarregar tudo na mão — e o problema mais
+          comum aqui (rede que oscilou) some numa segunda tentativa.
+        */}
         {erro && (
-          <p className="aviso aviso--erro catalogo__aviso" role="alert">
-            {erro}
-          </p>
+          <div className="aviso aviso--erro catalogo__aviso" role="alert">
+            <p>{erro}</p>
+
+            <button
+              type="button"
+              className="botao botao--contorno catalogo__retentar"
+              onClick={() => {
+                setErro('')
+                setTentativa((n) => n + 1)
+              }}
+            >
+              Tentar de novo
+            </button>
+          </div>
         )}
 
         {carregando ? (
@@ -209,7 +231,6 @@ export default function Catalogo() {
               <section
                 className="secao secao--prevenda"
                 ref={blocoPrevenda}
-                data-revelar
               >
                 <header className="secao__cabecalho">
                   <div>
@@ -238,7 +259,7 @@ export default function Catalogo() {
             )}
 
             {acervo.length > 0 && (
-              <section className="secao" ref={blocoAcervo} data-revelar>
+              <section className="secao" ref={blocoAcervo}>
                 <header className="secao__cabecalho">
                   <div>
                     <p className="olho">Pronta-entrega</p>
@@ -374,7 +395,7 @@ function ComoFunciona() {
   ]
 
   return (
-    <section className="passos" ref={bloco} data-revelar>
+    <section className="passos" ref={bloco}>
       <header className="secao__cabecalho">
         <div>
           <p className="olho">Sem complicação</p>

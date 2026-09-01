@@ -402,7 +402,7 @@ function MigrarCapas() {
     setRodando(false)
     setRecado(
       trocadas === 0
-        ? 'Nenhuma capa pôde ser copiada. Confira se database/painel_e_pagamento.sql foi executado.'
+        ? 'Nenhuma capa pôde ser copiada. Confira se database/instalacao_completa.sql foi executado.'
         : `${trocadas} ${trocadas === 1 ? 'capa trazida' : 'capas trazidas'} para o Storage. Recarregue a vitrine para sentir a diferença.`,
     )
 

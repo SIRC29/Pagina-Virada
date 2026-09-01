@@ -8,7 +8,7 @@ import { supabase } from './supabaseClient'
  * comparam a pasta com auth.uid(), então ninguém sobrescreve a foto de
  * outra pessoa nem mandando a requisição na mão.
  *
- * Precisa de database/avatares.sql executado antes.
+ * Precisa de database/instalacao_completa.sql executado antes.
  */
 
 const BALDE = 'avatares'
@@ -128,11 +128,11 @@ async function limparAntigos(usuarioId, manter) {
 
 function traduzir(mensagem) {
   if (/bucket not found/i.test(mensagem)) {
-    return 'O balde "avatares" não existe no Storage. Execute database/avatares.sql.'
+    return 'O balde "avatares" não existe no Storage. Execute database/instalacao_completa.sql.'
   }
 
   if (/row-level security|new row violates/i.test(mensagem)) {
-    return 'Sua conta não tem permissão para enviar a foto. Confira se database/avatares.sql foi executado.'
+    return 'Sua conta não tem permissão para enviar a foto. Confira se database/instalacao_completa.sql foi executado.'
   }
 
   if (/exceeded the maximum allowed size|payload too large/i.test(mensagem)) {

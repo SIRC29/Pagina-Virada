@@ -95,7 +95,7 @@ export async function cancelarReserva(id) {
 /**
  * Quantas retiradas já estão marcadas para cada dia do período.
  *
- * Vem da função retiradas_por_dia (database/migracao_prevenda.sql), e não
+ * Vem da função retiradas_por_dia (database/instalacao_completa.sql), e não
  * de um select direto: a policy de reservas só entrega ao cliente as
  * próprias reservas, e mostrar nome ou telefone de outros leitores seria
  * expor dado pessoal de terceiros. A função devolve apenas contagens.
@@ -224,7 +224,7 @@ export async function confirmarRecebimento(id, valor) {
 /** Traduz os erros que o cliente pode realmente encontrar. */
 function traduzir(mensagem) {
   if (mensagem.includes('Could not find the function')) {
-    return 'O banco ainda não tem a função retiradas_por_dia. Execute database/migracao_prevenda.sql.'
+    return 'O banco ainda não tem a função retiradas_por_dia. Execute database/instalacao_completa.sql.'
   }
 
   if (mensagem.includes('row-level security')) {
@@ -232,23 +232,23 @@ function traduzir(mensagem) {
   }
 
   if (mensagem.includes('reservas_status_check')) {
-    return 'Este status de reserva não é aceito pelo banco. Execute database/migracao_prevenda.sql.'
+    return 'Este status de reserva não é aceito pelo banco. Execute database/instalacao_completa.sql.'
   }
 
   if (mensagem.includes('reservas_quantidade_check')) {
     return 'A quantidade precisa ficar entre 1 e 10 exemplares.'
   }
 
-  // Enquanto migracao_prevenda.sql não roda, o banco continua no formato de
-  // empréstimo: faltam as colunas de venda e data_devolucao ainda é
-  // obrigatória. Os dois casos viram a mesma orientação.
+  // Enquanto instalacao_completa.sql não roda, o banco continua sem as
+  // colunas de venda. Um banco em formato antigo cai aqui do mesmo jeito.
+  
   const bancoAntigo =
     (mensagem.includes('column') && mensagem.includes('does not exist')) ||
     mensagem.includes('in the schema cache') ||
     mensagem.includes('data_devolucao')
 
   if (bancoAntigo) {
-    return 'O banco ainda está no formato antigo de empréstimo. Execute database/migracao_prevenda.sql no SQL Editor do Supabase.'
+    return 'O banco ainda está no formato antigo de empréstimo. Execute database/instalacao_completa.sql no SQL Editor do Supabase.'
   }
 
   return mensagem

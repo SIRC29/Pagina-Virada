@@ -8,7 +8,11 @@
 > **Regra de manutenção:** toda alteração no sistema deve ser refletida aqui,
 > com uma linha nova no histórico da seção 9.
 
-Última atualização: **20/08/2026**
+Última atualização: **31/08/2026**
+
+> ⚠️ **Situação atual:** o projeto Supabase original foi **deletado**. O banco
+> precisa ser recriado do zero com `database/instalacao_completa.sql` e o
+> `frontend/.env` precisa apontar para o projeto novo. Ver seção 2.
 
 ---
 
@@ -37,6 +41,29 @@ Todo o vocabulário do sistema segue isso — quem encontrar resquício de
 ---
 
 ## 2. Como rodar
+
+### Montando um projeto Supabase novo
+
+Necessário quando não existe banco ainda, ou quando o projeto anterior foi
+perdido.
+
+1. Crie o projeto em [supabase.com](https://supabase.com) e espere ficar verde.
+2. **SQL Editor → New query** → cole `database/instalacao_completa.sql`
+   inteiro → **Run**. Um arquivo só monta tudo: tabelas, RLS, funções,
+   gatilhos, baldes de arquivo e o acervo de demonstração.
+3. **Project Settings → Data API** → copie *Project URL* e a chave *anon*
+   para `frontend/.env`.
+4. **Authentication → Providers → Google**: cadastre o Client ID e o Secret,
+   e inclua `http://localhost:5173` nas URLs de redirecionamento.
+5. Crie sua conta pelo site, depois rode `database/promover_administrador.sql`
+   (trocando o e-mail) para virar administrador.
+6. Entre em **Reservas** e clique em **"Trazer N para cá"** para hospedar as
+   capas — sem isso a vitrine fica lenta.
+
+> **Contas não são recuperáveis.** Usuários vivem em `auth.users`, gerenciado
+> pelo Supabase Auth. Projeto novo significa cadastros novos.
+
+### Rodando o frontend
 
 ```bash
 cd Pagina-Virada/frontend
@@ -159,21 +186,19 @@ módulo, mas **ninguém executou o fluxo real ainda**:
 
 ## 5. Banco de dados (Supabase)
 
-### Ordem de execução dos SQLs
+### Arquivos SQL
 
-Os arquivos ficam em `Pagina-Virada/database/`. **Todos já foram executados**
-no projeto atual. A ordem importa nos três primeiros:
+| Arquivo | Quando usar |
+|---|---|
+| `instalacao_completa.sql` | **Monta o banco inteiro do zero.** É o único necessário para instalar |
+| `promover_administrador.sql` | Avulso: promove uma conta a administrador |
+| `historico/*.sql` | Registro de como o modelo evoluiu. **Não use para instalar** |
 
-| # | Arquivo | O que faz |
-|---|---|---|
-| 1 | `migracao_prevenda.sql` | Converte o modelo de empréstimo para venda |
-| 2 | `politicas_complementares.sql` | `tem_papel()` e policies de livreiro |
-| 3 | `carga_inicial.sql` | 11 títulos de demonstração |
-| 4 | `avatares.sql` | Balde de fotos de perfil |
-| 5 | `painel_e_pagamento.sql` | Colunas de pagamento, balde de capas, índice |
-| — | `promover_administrador.sql` | Avulso: promove uma conta a admin |
+Ambos são idempotentes — rodar de novo não duplica nem quebra.
 
-Todos são idempotentes — rodar de novo não duplica nem quebra.
+Os arquivos em `historico/` aplicavam `ALTER TABLE` sobre um banco que já
+existia. Servem para mostrar a evolução do trabalho; o
+`instalacao_completa.sql` já nasce com o modelo final.
 
 ### Tabelas (colunas conferidas na API em 20/08/2026)
 
@@ -346,6 +371,66 @@ O arrasto por toque precisa dele. No toque, todo `pointermove` continua sendo
 entregue ao elemento onde o dedo encostou primeiro — `event.target` apontaria
 sempre para o dia de origem.
 
+### Um projeto Supabase pode sumir
+
+Aconteceu: o projeto original foi deletado e **os dados não puderam ser
+exportados** — DNS deixou de resolver, não havia de onde ler. Perderam-se as
+contas, as reservas e um título importado.
+
+Duas lições que viraram código:
+
+1. **Existe um `instalacao_completa.sql`.** Antes, os SQLs do repositório
+   assumiam tabelas já existentes — não havia como recriar o banco do zero,
+   e o schema original só existia dentro do projeto na nuvem.
+2. **Projeto gratuito do Supabase pausa por inatividade** e, se ficar pausado
+   tempo demais, pode ser removido. Se o projeto for importante, entre nele
+   de vez em quando ou faça backup pelo painel.
+
+### A animação de entrada nunca pode esconder conteúdo
+
+Este bug apagou a vitrine inteira: os 11 livros existiam no DOM, ocupavam
+9.581 pixels de página, e nenhum aparecia. Três causas somadas, todas em
+`hooks/useRevelar.js` e no CSS de `[data-revelar]`:
+
+1. **O ref chegava tarde.** O `IntersectionObserver` era criado num
+   `useEffect` que roda na montagem — quando a vitrine ainda mostra
+   esqueletos e as seções de livros não existem. O ref estava nulo, o
+   observador nunca nascia, e quando os dados chegavam não havia ninguém
+   para revelar. Hoje o hook devolve uma **callback ref**, que o React chama
+   quando o nó realmente entra no DOM.
+
+2. **O CSS escondia por padrão.** `[data-revelar] { opacity: 0 }` bastava
+   para sumir com tudo se o JavaScript não completasse. Hoje quem esconde é
+   `[data-revelar="oculto"]`, marca que só o hook escreve — falha para o
+   lado seguro.
+
+3. **O IntersectionObserver não roda em aba oculta.** Quem abre o site num
+   link de segundo plano veria a página vazia até focar a aba. Hoje, com
+   `document.hidden`, o hook revela na hora, e existe um prazo-teto de 2,5 s
+   que revela aconteça o que acontecer.
+
+> **Lição de verificação, não só de código:** meus testes contavam
+> `querySelectorAll('.livro').length` e viam 11 alegremente. Contar elementos
+> no DOM não prova que estão visíveis. Para conteúdo, medir **opacidade
+> efetiva** — a do elemento multiplicada pela de todos os ancestrais.
+
+### A vitrine insiste antes de desistir
+
+`services/rede.js` embrulha as consultas do catálogo em `comTentativas()`.
+A regra é separar dois tipos de falha:
+
+- **passageira** (rede que oscilou, 5xx, tempo esgotado) → tenta até 3 vezes,
+  com espera dobrando: 400 ms, 800 ms;
+- **definitiva** (coluna inexistente, permissão negada, filtro inválido) →
+  sobe na hora.
+
+Repetir tudo seria tão ruim quanto não repetir nada: um erro de permissão
+tentado três vezes devolve o mesmo erro três vezes mais devagar, e ainda
+esconde a causa de quem está consertando.
+
+Se mesmo assim falhar, a vitrine mostra a mensagem **e um botão "Tentar de
+novo"** — em vez de deixar a página em branco.
+
 ### Busca com espera
 
 O campo de busca dispara a consulta 280 ms depois da última tecla. Sem isso,
@@ -370,9 +455,12 @@ pessoal.
 
 Em ordem de valor:
 
+0. **Recriar o banco** — projeto Supabase novo, rodar
+   `instalacao_completa.sql`, atualizar o `.env`, reconfigurar o Google OAuth
+   e se promover a administrador. Nada mais funciona antes disso.
 1. **Testar o fluxo completo logado** — reservar, pagar, ver no painel.
    É o maior buraco de verificação hoje.
-2. **Clicar em "Trazer 11 para cá"** no painel, para acertar as capas.
+2. **Clicar em "Trazer N para cá"** no painel, para acertar as capas.
 3. **Resolver a chave do Google Books** (ativar a Books API no projeto).
 4. **Backend Node/Express** — o desafio pede, e ainda não existe.
 5. **Deploy com domínio** — também é requisito.
@@ -385,7 +473,27 @@ Em ordem de valor:
 
 ## 9. Histórico
 
-### 20/08/2026 — sessão inicial (tudo abaixo aconteceu no mesmo dia)
+### 31/08/2026 — vitrine invisível
+
+- Corrigido o bug que deixava os livros no DOM mas com `opacity: 0`,
+  ocupando a página sem aparecer
+- `useRevelar` virou callback ref, revela em aba oculta e ganhou prazo-teto
+- CSS de revelação passou a esconder só o que está marcado como `oculto`
+- Banco novo instalado e conferido: 11 categorias, 11 livros, 4 em pré-venda
+
+### 31/08/2026 — perda do banco e blindagem da vitrine
+
+- Projeto Supabase original **deletado**; dados não recuperáveis
+- Criado `instalacao_completa.sql`, que monta o banco inteiro do zero —
+  antes não existia forma de recriar o schema fora da nuvem
+- SQLs de migração movidos para `database/historico/`
+- `services/rede.js`: tentativas com espera crescente, separando falha
+  passageira de definitiva, e prazo para promessa pendurada
+- Vitrine, página do livro e configurações passam por essa camada
+- Erro na vitrine agora traz botão "Tentar de novo"
+- Mensagens de erro do código apontam para o arquivo SQL novo
+
+### Agosto de 2026 — construção inicial
 
 - Estrutura do projeto em Vite + React 19 (JavaScript)
 - Supabase: Auth, RLS, `profiles` ligado a `auth.users` por gatilho

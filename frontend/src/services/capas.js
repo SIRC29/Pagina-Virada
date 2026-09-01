@@ -12,7 +12,7 @@ import { supabase } from './supabaseClient'
  * do painel — e a vitrine passa a servir do Storage do Supabase, que é
  * CDN de verdade e fica no mesmo lugar do resto dos dados.
  *
- * Precisa de database/painel_e_pagamento.sql executado (balde `capas`).
+ * Precisa de database/instalacao_completa.sql executado (balde `capas`).
  */
 
 const BALDE = 'capas'
