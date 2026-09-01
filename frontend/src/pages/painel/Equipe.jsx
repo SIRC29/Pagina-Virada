@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
+import { formatarData } from '../../utils/datas'
 import {
   PAPEIS,
   ROTULO_PAPEL,
   alterarPapel,
+  convidar,
   definirAtivo,
+  listarConvites,
   listarUsuarios,
+  revogarConvite,
 } from '../../services/equipe'
 import './Equipe.css'
 
@@ -34,12 +38,15 @@ export default function Equipe() {
   const [busca, setBusca] = useState('')
   const [mexendo, setMexendo] = useState(null)
 
+  const [convites, setConvites] = useState([])
+
   const carregar = useCallback(() => {
     setCarregando(true)
 
-    listarUsuarios()
-      .then((lista) => {
+    Promise.all([listarUsuarios(), listarConvites()])
+      .then(([lista, pendentes]) => {
         setContas(lista)
+        setConvites(pendentes)
         setErro('')
       })
       .catch((problema) => setErro(problema.message))
@@ -153,15 +160,13 @@ export default function Equipe() {
         </label>
       </div>
 
-      {/*
-        Uma conta só existe aqui depois do primeiro acesso: é o gatilho
-        handle_new_user que cria o perfil. Dizer isso antes evita a procura
-        frustrada por um Gmail que ainda não entrou no site.
-      */}
-      <p className="equipe__nota">
-        Para promover alguém, a pessoa precisa ter entrado no site pelo menos
-        uma vez — é o primeiro acesso que cria o perfil dela.
-      </p>
+      <Convite
+        convites={convites}
+        aoMudar={(novos) => setConvites(novos)}
+        aoRecarregar={carregar}
+        aoAvisar={setAviso}
+        aoFalhar={setErro}
+      />
 
       {erro && (
         <p className="aviso aviso--erro" role="alert">
@@ -253,6 +258,160 @@ export default function Equipe() {
               </li>
             )
           })}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+/* -------------------------------------------------------------- CONVITE */
+
+/**
+ * Pré-autoriza um e-mail a entrar já com papel de equipe.
+ *
+ * Antes disto, promover alguém tinha uma ordem chata e obrigatória: a
+ * pessoa se cadastra → o administrador espera → procura a conta na lista →
+ * promove. Aqui o papel fica esperando, e é aplicado no instante em que a
+ * conta nasce, por um gatilho no banco.
+ *
+ * Dois desfechos, e a tela conta qual foi:
+ *
+ *   conta ainda não existe → convite pendente, some quando ela entrar
+ *   conta já existe        → promovida na hora (o gatilho não roda de novo
+ *                            para quem já entrou, então um convite ficaria
+ *                            pendente para sempre)
+ */
+function Convite({ convites, aoMudar, aoRecarregar, aoAvisar, aoFalhar }) {
+  const [email, setEmail] = useState('')
+  const [papel, setPapel] = useState('administrador')
+  const [enviando, setEnviando] = useState(false)
+
+  async function enviar(evento) {
+    evento.preventDefault()
+
+    setEnviando(true)
+    aoFalhar('')
+    aoAvisar('')
+
+    try {
+      const resultado = await convidar(email.trim(), papel)
+
+      if (resultado.promovido) {
+        aoAvisar(
+          `${resultado.email} já tinha conta e virou ${ROTULO_PAPEL[papel].toLowerCase()} agora.`,
+        )
+        aoRecarregar()
+      } else {
+        aoAvisar(
+          `Convite criado. ${resultado.email} entra como ${ROTULO_PAPEL[papel].toLowerCase()} no primeiro acesso.`,
+        )
+        aoMudar([{ ...resultado.convite, expirado: false }, ...convites])
+      }
+
+      setEmail('')
+    } catch (problema) {
+      aoFalhar(problema.message)
+    } finally {
+      setEnviando(false)
+    }
+  }
+
+  async function revogar(convite) {
+    if (!window.confirm(`Cancelar o convite de ${convite.email}?`)) return
+
+    try {
+      await revogarConvite(convite.id)
+      aoMudar(convites.filter((c) => c.id !== convite.id))
+      aoAvisar(`Convite de ${convite.email} cancelado.`)
+    } catch (problema) {
+      aoFalhar(problema.message)
+    }
+  }
+
+  return (
+    <section className="convite">
+      <h2 className="convite__titulo">Convidar por e-mail</h2>
+
+      <p className="convite__explicacao">
+        O papel fica reservado para esse endereço. Quando a pessoa entrar pela
+        primeira vez — por senha ou pelo Google — ela já chega com ele.
+      </p>
+
+      <form className="convite__forma" onSubmit={enviar}>
+        <label className="convite__campo">
+          <span className="sr-apenas">E-mail a convidar</span>
+
+          <input
+            type="email"
+            className="campo__entrada"
+            value={email}
+            onChange={(evento) => setEmail(evento.target.value)}
+            placeholder="pessoa@gmail.com"
+            autoComplete="off"
+            required
+          />
+        </label>
+
+        <label className="convite__papel">
+          <span className="sr-apenas">Papel do convidado</span>
+
+          <select
+            className="campo__entrada"
+            value={papel}
+            onChange={(evento) => setPapel(evento.target.value)}
+          >
+            {PAPEIS.map(({ valor, rotulo }) => (
+              <option key={valor} value={valor}>
+                {rotulo}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <button
+          type="submit"
+          className="botao botao--primario"
+          disabled={enviando || !email.trim()}
+        >
+          {enviando ? 'Convidando…' : 'Convidar'}
+        </button>
+      </form>
+
+      {/*
+        Convidar um e-mail é entregar poder a quem controla aquela caixa.
+        Vale dizer isso na tela, não só na documentação.
+      */}
+      <p className="convite__cuidado">
+        Confira o endereço antes: quem tiver acesso a essa caixa de e-mail
+        entra com o papel escolhido.
+      </p>
+
+      {convites.length > 0 && (
+        <ul className="convite__lista">
+          {convites.map((convite) => (
+            <li
+              key={convite.id}
+              className={`convite__item ${convite.expirado ? 'convite__item--expirado' : ''}`}
+            >
+              <span className="convite__email">{convite.email}</span>
+
+              <span className="convite__selo">{ROTULO_PAPEL[convite.papel]}</span>
+
+              <span className="convite__prazo">
+                {convite.expirado
+                  ? 'expirado'
+                  : `vale até ${formatarData(convite.expira_em.slice(0, 10))}`}
+              </span>
+
+              <button
+                type="button"
+                className="botao botao--contorno convite__cancelar"
+                onClick={() => revogar(convite)}
+              >
+                Cancelar
+              </button>
+            </li>
+          ))}
         </ul>
       )}
     </section>

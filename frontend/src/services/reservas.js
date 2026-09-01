@@ -107,7 +107,12 @@ export async function cancelarReserva(id, motivo = null) {
 
 /* ----------------------------------------------------- BALCÃO (livreiro) */
 
-/** O livreiro confirma que o dinheiro entrou em espécie. */
+/**
+ * O livreiro confirma que o dinheiro entrou em espécie.
+ *
+ * Serve tanto para quem não pagou nada quanto para quem adiantou o sinal e
+ * veio quitar no balcão: o servidor recebe sempre o saldo, não o total.
+ */
 export async function confirmarRecebimento(id) {
   const { reserva } = await enviar(`/api/reservas/${id}/recebimento`)
 

@@ -1,4 +1,4 @@
-import { buscar, trocar } from './api'
+import { apagar, buscar, enviar, trocar } from './api'
 
 /**
  * Equipe da livraria: quem é o quê.
@@ -57,4 +57,35 @@ export async function listarAuditoria() {
   const { registros } = await buscar('/api/admin/auditoria')
 
   return registros
+}
+
+/* ------------------------------------------------------------- CONVITES */
+
+/**
+ * Pré-autoriza um e-mail.
+ *
+ * Quando a pessoa entrar pela primeira vez — por senha ou pelo Google — ela
+ * já chega com o papel escolhido. Quem faz isso é um gatilho no banco, no
+ * mesmo instante em que a conta nasce.
+ *
+ * Se a conta **já existir**, não há primeiro acesso para interceptar: o
+ * servidor promove na hora e devolve `promovido: true`. São duas notícias
+ * diferentes, e a tela conta qual foi.
+ */
+export async function convidar(email, papel) {
+  return enviar('/api/admin/convites', { email, papel })
+}
+
+/** Convites que ainda esperam o primeiro acesso. */
+export async function listarConvites() {
+  const { convites } = await buscar('/api/admin/convites')
+
+  return convites
+}
+
+/** Cancela um convite que ainda não foi usado. */
+export async function revogarConvite(id) {
+  const { convite } = await apagar(`/api/admin/convites/${id}`)
+
+  return convite
 }

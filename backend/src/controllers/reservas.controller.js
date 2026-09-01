@@ -107,12 +107,12 @@ export async function cancelar(req, res) {
 }
 
 export async function registrarRecebimento(req, res) {
-  const reserva = await reservas.registrarRecebimento({
+  const dados = await reservas.registrarRecebimento({
     usuario: req.usuario,
     id: req.params.id,
   })
 
-  return ok(res, { reserva })
+  return ok(res, dados)
 }
 
 /** Código errado sai daqui como 422, com as tentativas que sobraram. */

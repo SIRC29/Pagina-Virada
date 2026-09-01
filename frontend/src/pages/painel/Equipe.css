@@ -167,3 +167,117 @@
     width: 100%;
   }
 }
+
+/* =========================================================
+   CONVITE
+   ========================================================= */
+
+.convite {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 22px;
+  background: var(--ouro-fundo);
+  border-radius: var(--raio);
+}
+
+.convite__titulo {
+  font-size: 1.1rem;
+}
+
+.convite__explicacao {
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--tinta-media);
+}
+
+.convite__forma {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.convite__campo {
+  flex: 1;
+  min-width: 220px;
+}
+
+.convite__campo input,
+.convite__papel select {
+  width: 100%;
+  padding: 10px 14px;
+  font-size: 0.9rem;
+}
+
+/* O aviso é sobre entregar poder: fica em itálico e discreto, mas fica. */
+.convite__cuidado {
+  font-size: 0.8rem;
+  font-style: italic;
+  color: var(--tinta-suave);
+}
+
+.convite__lista {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.convite__item {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--papel-alto);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-p);
+  font-size: 0.86rem;
+}
+
+/* Expirado continua na lista, apagado: sumir faria o administrador achar
+   que a pessoa já entrou. */
+.convite__item--expirado {
+  opacity: 0.6;
+  border-style: dashed;
+}
+
+.convite__email {
+  flex: 1;
+  min-width: 160px;
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.convite__selo {
+  padding: 2px 10px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--vinho);
+  background: var(--vinho-fundo);
+  border-radius: var(--raio-total);
+}
+
+.convite__prazo {
+  font-size: 0.78rem;
+  color: var(--tinta-suave);
+}
+
+.convite__cancelar {
+  padding: 6px 12px;
+  font-size: 0.78rem;
+}
+
+@media (max-width: 640px) {
+  .convite__forma {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .convite__papel select {
+    width: 100%;
+  }
+}

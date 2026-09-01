@@ -51,6 +51,54 @@ O servidor **se recusa a subir** se faltar variável de ambiente, dizendo qual.
 Isso é proposital: um segredo faltando descoberto às onze da noite, no meio de
 uma reserva, é bem pior.
 
+### Rodar tudo
+
+```bash
+npm run testar:tudo
+```
+
+Encadeia os três abaixo. Cada um cria o que precisa e apaga no fim.
+
+### Atacar o próprio sistema
+
+```bash
+npm run testar:seguranca
+```
+
+Tenta 11 ataques com token de cliente comum, direto no PostgREST — virar
+administrador, ler o código cifrado, criar reserva a R$ 0,01, marcar como
+paga — e confere que as seis operações legítimas continuam funcionando.
+
+Existe porque a falha mais séria do projeto passou meses aberta enquanto a
+documentação afirmava que estava fechada. Ninguém tinha tentado.
+
+### Testar o fluxo inteiro
+
+Com o servidor rodando em outro terminal:
+
+```bash
+npm run testar
+```
+
+Percorre reserva → código → entrega recusada por saldo → pagamento do sinal →
+recusa por pagamento parcial → recebimento no balcão → código errado (422) →
+código certo (200) → auditoria. Cria uma conta e uma reserva próprias e
+**apaga tudo no fim**, inclusive se um passo falhar.
+
+É o único jeito de provar essas regras: elas dependem de sessão logada, e
+nenhuma leitura de código mostra que funcionam.
+
+### Testar os convites
+
+```bash
+npm run testar:convites
+```
+
+Convida um e-mail sem conta, cria a conta e confere que ela **nasceu
+administradora**; confirma que o convite foi queimado; convida quem já tem
+conta e confere que foi promovido na hora; revoga; e tenta tudo de novo como
+cliente comum, esperando 403.
+
 ### As variáveis
 
 | Variável | O que é |
@@ -87,6 +135,9 @@ uma reserva, é bem pior.
 | PUT | `/api/admin/usuarios/:id/papel` | administrador | 200 · 400 · 409 |
 | PUT | `/api/admin/usuarios/:id/ativo` | administrador | 200 · 409 |
 | GET | `/api/admin/auditoria` | administrador | 200 |
+| GET | `/api/admin/convites` | administrador | 200 · 403 |
+| POST | `/api/admin/convites` | administrador | 201 · 400 · 409 |
+| DELETE | `/api/admin/convites/:id` | administrador | 200 · 404 |
 
 Toda resposta tem uma de duas formas:
 

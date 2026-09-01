@@ -57,27 +57,34 @@ where p.role in ('bibliotecario', 'administrador')
 order by p.role, u.email;
 
 -- =========================================================
--- 4. FECHE A PORTA (recomendado, rode uma vez só)
+-- 4. FECHE A PORTA
 -- =========================================================
 --
--- A policy de perfil deixa cada pessoa atualizar a própria linha — o que é
--- certo para nome, telefone e tema. Só que 'role' está na mesma linha, e uma
--- chamada montada à mão poderia mandar role='administrador' junto.
+-- ⚠️ ESTE BLOCO NÃO MORA MAIS AQUI. Ele está em
+--    instalacao_completa.sql, seção 5, junto do gatilho que o completa.
 --
--- A permissão por coluna resolve isso sem mexer em policy nenhuma: o papel
--- passa a ser alterável apenas por aqui, pelo SQL Editor. Os outros campos
--- continuam editáveis pela tela de perfil normalmente.
+-- Por que a mudança: até 01/09/2026 este arquivo trazia
 --
--- Rode DEPOIS da promoção acima.
+--     revoke update (role) on public.profiles from authenticated;
+--
+-- e isso NÃO PROTEGIA NADA. Privilégio de coluna no Postgres é aditivo ao
+-- de tabela, nunca subtrativo — e o Supabase concede `update` na tabela
+-- inteira para `authenticated`. O comando rodava sem erro, a conferência
+-- abaixo parecia razoável, e um cliente comum continuava conseguindo:
+--
+--     PATCH /rest/v1/profiles?id=eq.<id>   {"role":"administrador"}
+--
+-- A correção (tirar o update da tabela, devolver coluna a coluna e ainda
+-- pôr um gatilho recusando a mudança) está no instalacao_completa.sql.
+-- Rode aquele arquivo; não há nada a fazer aqui.
 
-revoke update (role) on public.profiles from authenticated;
-revoke update (role) on public.profiles from anon;
-
--- Conferência: 'role' não deve aparecer na lista de colunas atualizáveis.
+-- Conferência: nenhuma linha deve voltar. Se 'role' ou 'ativo' aparecerem,
+-- o instalacao_completa.sql não foi executado na versão nova.
 select column_name
 from information_schema.column_privileges
 where table_schema = 'public'
   and table_name = 'profiles'
   and grantee = 'authenticated'
   and privilege_type = 'UPDATE'
+  and column_name in ('role', 'ativo')
 order by column_name;

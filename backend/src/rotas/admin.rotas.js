@@ -38,4 +38,20 @@ rotas.put(
 /** O que foi feito: promoções, entregas, códigos errados. */
 rotas.get('/auditoria', controlador.listarAuditoria)
 
+/* ----------------------------------------------------------- CONVITES */
+
+/** E-mails pré-autorizados que ainda esperam o primeiro acesso. */
+rotas.get('/convites', controlador.listarConvites)
+
+/** Convida por e-mail — ou promove na hora, se a conta já existir. */
+rotas.post(
+  '/convites',
+  limiteDeEscrita,
+  validar(controlador.esquemaConvite),
+  controlador.convidar,
+)
+
+/** Cancela um convite que ainda não foi usado. */
+rotas.delete('/convites/:id', limiteDeEscrita, controlador.revogarConvite)
+
 export default rotas

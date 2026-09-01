@@ -13,10 +13,15 @@ import { registrar } from './auditoria.servico.js'
  *    (que exige service_role), a tela de equipe mostraria uma lista de nomes
  *    sem como saber qual é qual Gmail.
  *
- * 2. **`profiles.role` é intocável pelo navegador.** O `revoke update (role)`
- *    no banco vale para `authenticated`, e é o que impede um cliente de se
- *    promover mandando `role='administrador'` junto do telefone. A promoção
- *    legítima passa por aqui, onde dá para conferir quem está promovendo.
+ * 2. **`profiles.role` é intocável pelo navegador.** O banco tira o `update`
+ *    da tabela, devolve só as colunas de preferência e ainda tem um gatilho
+ *    recusando mudança de `role` e `ativo` vinda de `authenticated`. A
+ *    promoção legítima passa por aqui, com `service_role`, depois de o
+ *    middleware conferir que quem pediu é administrador.
+ *
+ * Cuidado ao mexer nisso: `revoke update (coluna)` NÃO protege enquanto
+ * existir `update` na tabela — privilégio de coluna é aditivo. Foi assim que
+ * a escalada de privilégio passou meses aberta neste projeto.
  */
 
 export const PAPEIS = ['cliente', 'bibliotecario', 'administrador']
@@ -28,7 +33,7 @@ export const PAPEIS = ['cliente', 'bibliotecario', 'administrador']
  * contas, não milhões. Se um dia forem muitas, esta é a primeira função a
  * ganhar busca no servidor em vez de lista inteira.
  */
-export async function listar() {
+async function contasDeAutenticacao() {
   const contas = []
 
   for (let pagina = 1; pagina <= 20; pagina += 1) {
@@ -43,6 +48,12 @@ export async function listar() {
 
     if (data.users.length < 200) break
   }
+
+  return contas
+}
+
+export async function listar() {
+  const contas = await contasDeAutenticacao()
 
   const { data: perfis, error: falhaPerfis } = await supabase
     .from('profiles')
@@ -142,6 +153,117 @@ export async function alterarPapel({ ator, usuarioId, papel }) {
     acao: 'papel_alterado',
     alvo: usuarioId,
     detalhe: { de: alvo.role, para: papel, por: ator.email },
+  })
+
+  return data
+}
+
+/* ------------------------------------------------------------- CONVITES */
+
+/**
+ * Pré-autoriza um e-mail a entrar já com papel de equipe.
+ *
+ * Resolve um problema real de ordem: para promover alguém era preciso que a
+ * pessoa se cadastrasse primeiro, o administrador esperasse, procurasse a
+ * conta na lista e só então promovesse. Com o convite, o papel já está
+ * esperando no primeiro acesso — quem consome é o gatilho
+ * `handle_new_user`, no banco.
+ *
+ * Se a conta JÁ existe, criar convite seria inútil: o gatilho não roda de
+ * novo para quem já entrou, e o convite ficaria pendente para sempre. Nesse
+ * caso promovemos na hora e dizemos que foi isso que aconteceu — melhor que
+ * deixar a pessoa descobrir depois que nada mudou.
+ */
+export async function convidar({ ator, email, papel }) {
+  if (!PAPEIS.includes(papel)) {
+    throw requisicaoInvalida(`Papel inválido: ${papel}.`, 'papel_invalido')
+  }
+
+  const alvo = email.trim().toLowerCase()
+
+  // A conta já existe? A Admin API é o único jeito de saber: `profiles` não
+  // guarda e-mail.
+  const contas = await contasDeAutenticacao()
+  const existente = contas.find((c) => (c.email ?? '').toLowerCase() === alvo)
+
+  if (existente) {
+    const perfil = await alterarPapel({ ator, usuarioId: existente.id, papel })
+
+    return { promovido: true, perfil, email: alvo }
+  }
+
+  const { data, error } = await supabase
+    .from('convites')
+    .insert({ email: alvo, papel, criado_por: ator.id })
+    .select('id, email, papel, criado_em, expira_em')
+    .single()
+
+  if (error) {
+    // O índice parcial `convites_pendente_unico` é quem barra o duplicado.
+    if (error.code === '23505') {
+      throw conflito(
+        `Já existe um convite pendente para ${alvo}.`,
+        'convite_duplicado',
+      )
+    }
+
+    throw error
+  }
+
+  await registrar({
+    atorId: ator.id,
+    acao: 'convite_criado',
+    alvo: alvo,
+    detalhe: { papel, por: ator.email },
+  })
+
+  return { promovido: false, convite: data, email: alvo }
+}
+
+/** Convites que ainda esperam o primeiro acesso. */
+export async function listarConvites() {
+  const { data, error } = await supabase
+    .from('convites')
+    .select('id, email, papel, criado_em, expira_em, usado_em')
+    .is('usado_em', null)
+    .order('criado_em', { ascending: false })
+
+  if (error) throw error
+
+  const agora = new Date()
+
+  return (data ?? []).map((convite) => ({
+    ...convite,
+    // Expirado continua na lista, marcado: sumir em silêncio faria o
+    // administrador achar que a pessoa já entrou.
+    expirado: new Date(convite.expira_em) <= agora,
+  }))
+}
+
+/** Cancela um convite que ainda não foi usado. */
+export async function revogarConvite({ ator, id }) {
+  const { data, error } = await supabase
+    .from('convites')
+    .delete()
+    .eq('id', id)
+    .is('usado_em', null)
+    .select('email, papel')
+    .maybeSingle()
+
+  if (error) throw error
+
+  if (!data) {
+    throw naoEncontrado(
+      'Convite não encontrado — ou já foi usado, e aí o que existe é uma conta.',
+      'convite_inexistente',
+    )
+  }
+
+  await registrar({
+    atorId: ator.id,
+    acao: 'convite_revogado',
+    alvo: data.email,
+    detalhe: { papel: data.papel },
   })
 
   return data

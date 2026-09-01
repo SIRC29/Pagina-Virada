@@ -348,16 +348,34 @@ export default function Painel() {
                         }
                         aria-expanded={aberta?.id === reserva.id}
                       >
-                        <span className="linha__codigo">{numeroDaReserva(reserva)}</span>
+                        {/*
+                          Quem chega no balcão diz o nome, não o número.
+                          Por isso o nome lidera a linha, e o número da
+                          reserva vira legenda embaixo dele.
+
+                          O que NÃO aparece aqui é o código de retirada —
+                          nem poderia: ele está cifrado no banco e a chave
+                          fica no servidor. É o cliente que diz o código.
+                        */}
+                        <span className="linha__quem">
+                          <span className="linha__cliente">
+                            {reserva.nome_contato ?? 'Sem nome'}
+                          </span>
+                          <span className="linha__numero">
+                            {numeroDaReserva(reserva)}
+                          </span>
+                        </span>
 
                         <span className="linha__meio">
-                          <span className="linha__cliente">
-                            {reserva.nome_contato}
-                          </span>
                           <span className="linha__livro">
                             {reserva.livros?.titulo}
                             {reserva.quantidade > 1 && ` · ${reserva.quantidade}x`}
                           </span>
+                          {reserva.livros?.autor && (
+                            <span className="linha__autor">
+                              {reserva.livros.autor}
+                            </span>
+                          )}
                         </span>
 
                         <span className="linha__valor">
@@ -522,6 +540,11 @@ function Detalhe({ reserva, agindo, onAgir, ehAdministrador, onEntregar }) {
   const chegouODia = reserva.data_retirada <= hoje()
   const travada = (reserva.tentativas_entrega ?? 0) >= 10
 
+  // O que decide se a entrega abre é o saldo, não o status.
+  const emAberto = restante > 0
+  const naoPagouNada = Number(reserva.valor_pago ?? 0) <= 0
+  const encerrada = ['retirada', 'cancelada', 'expirada'].includes(reserva.status)
+
   return (
     <div className="detalhe">
       <dl className="detalhe__dados">
@@ -603,14 +626,34 @@ function Detalhe({ reserva, agindo, onAgir, ehAdministrador, onEntregar }) {
       </dl>
 
       <div className="detalhe__acoes">
-        {reserva.status === 'aguardando_pagamento' && (
+        {/*
+          Livro não sai da loja meio pago.
+
+          "Confirmada" garante o exemplar, não quer dizer quitada: quem
+          adiantou só o sinal fica exatamente nesse estado. Por isso o que
+          libera a entrega é o SALDO, não o status — e o aviso abaixo diz
+          qual dos dois casos é, para o livreiro saber o que cobrar.
+        */}
+        {emAberto && !encerrada && (
+          <p className="aviso aviso--alerta detalhe__pendencia">
+            <strong>
+              {naoPagouNada ? 'Pagamento pendente.' : 'Pagamento parcial.'}
+            </strong>{' '}
+            {naoPagouNada
+              ? `Esta reserva ainda não recebeu nada dos ${formatarMoeda(reserva.valor_total)}.`
+              : `Faltam ${formatarMoeda(restante)} dos ${formatarMoeda(reserva.valor_total)}.`}{' '}
+            Receba antes de entregar o livro.
+          </p>
+        )}
+
+        {emAberto && !encerrada && (
           <button
             type="button"
             className="botao botao--primario"
             disabled={agindo}
             onClick={() => onAgir(() => confirmarRecebimento(reserva.id))}
           >
-            Recebi no balcão
+            Recebi {formatarMoeda(restante)} no balcão
           </button>
         )}
 
@@ -618,13 +661,20 @@ function Detalhe({ reserva, agindo, onAgir, ehAdministrador, onEntregar }) {
           A entrega só abre a partir do dia marcado. Antes disso o exemplar
           pode nem ter chegado à loja — é uma pré-venda.
         */}
-        {reserva.status === 'confirmada' &&
+        {!encerrada &&
           (chegouODia ? (
             <button
               type="button"
               className="botao botao--primario"
-              disabled={agindo || travada}
+              disabled={agindo || travada || emAberto}
               onClick={onEntregar}
+              title={
+                emAberto
+                  ? 'Receba o pagamento antes de entregar.'
+                  : travada
+                    ? 'Reserva travada por excesso de tentativas.'
+                    : undefined
+              }
             >
               Livro entregue
             </button>

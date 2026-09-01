@@ -246,13 +246,21 @@ export async function registrarRecebimento({ usuario, id }) {
   }
 
   const total = Number(reserva.valor_total ?? 0)
+  const jaPago = Number(reserva.valor_pago ?? 0)
+  const recebido = Math.round((total - jaPago) * 100) / 100
+
+  // Serve tanto para quem não pagou nada quanto para quem adiantou o sinal
+  // e veio quitar no balcão — em ambos os casos, o que entra é o saldo.
+  if (recebido <= 0) {
+    throw conflito('Esta reserva já está quitada.', 'ja_pago')
+  }
 
   const { data, error } = await supabase
     .from('reservas')
     .update({
       status: 'confirmada',
       valor_pago: total,
-      meio_pagamento: reserva.meio_pagamento ?? 'dinheiro',
+      meio_pagamento: 'dinheiro',
       pago_em: new Date().toISOString(),
     })
     .eq('id', id)
@@ -265,10 +273,10 @@ export async function registrarRecebimento({ usuario, id }) {
     atorId: usuario.id,
     acao: 'pagamento_no_balcao',
     alvo: id,
-    detalhe: { valor: total },
+    detalhe: { recebido, total, ja_pago_antes: jaPago },
   })
 
-  return data
+  return { reserva: data, recebido }
 }
 
 /* -------------------------------------------------------- CANCELAMENTO */
@@ -338,12 +346,36 @@ export async function entregar({ usuario, id, codigo }) {
     throw conflito('Este livro já foi entregue.', 'ja_retirada')
   }
 
-  if (reserva.status !== 'confirmada') {
+  if (!VIVAS.includes(reserva.status)) {
+    throw conflito('Esta reserva não está ativa.', 'reserva_encerrada')
+  }
+
+  /*
+    Livro não sai da loja meio pago.
+
+    Esta conferência olha o SALDO, não o status. Quem adiantou só o sinal
+    fica com a reserva em 'confirmada' — o exemplar está garantido, e é
+    correto que esteja —, mas confirmada não quer dizer quitada. Sem esta
+    trava, meia dúzia de reservas de sinal viravam livros entregues sem a
+    outra metade do dinheiro.
+
+    O caminho para destravar é o balcão: o livreiro recebe o restante em
+    "Recebi no balcão", ou o cliente quita pelo site, e aí a entrega abre.
+  */
+  const total = Number(reserva.valor_total ?? 0)
+  const pago = Number(reserva.valor_pago ?? 0)
+  const falta = Math.round((total - pago) * 100) / 100
+
+  if (falta > 0) {
+    const emReais = (valor) =>
+      valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+
     throw conflito(
-      reserva.status === 'aguardando_pagamento'
-        ? 'O pagamento ainda não foi confirmado. Registre o recebimento antes de entregar.'
-        : 'Esta reserva não está ativa.',
-      'reserva_nao_confirmada',
+      pago <= 0
+        ? `Pagamento pendente: esta reserva ainda não recebeu nada dos ${emReais(total)}. Receba o valor antes de entregar.`
+        : `Pagamento parcial: faltam ${emReais(falta)} dos ${emReais(total)}. Receba o restante antes de entregar.`,
+      pago <= 0 ? 'pagamento_pendente' : 'pagamento_parcial',
+      { falta, pago, total },
     )
   }
 

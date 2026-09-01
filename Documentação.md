@@ -10,10 +10,12 @@
 
 Última atualização: **01/09/2026**
 
-> ⚠️ **Ação necessária:** rode `database/instalacao_completa.sql` de novo. Ele
-> agora também **atualiza** um banco já instalado, e as correções de segurança
-> da seção 8 só valem depois disso. Suba também o `backend/` (seção 7) — sem
-> ele, reservar, pagar e entregar deixam de funcionar.
+> ✅ **Banco em dia** (01/09/2026, noite). As 11 tentativas de ataque do
+> `npm run testar:seguranca` voltam 403, e os três testes do backend passam.
+>
+> Para subir um ambiente do zero: seção 2. Para trazer um banco antigo até
+> aqui: `database/atualizacao.sql`. O `backend/` precisa estar rodando — sem
+> ele, reservar, pagar e entregar não funcionam.
 
 ---
 
@@ -162,6 +164,21 @@ A janela vai do lançamento (ou de hoje, na pronta-entrega) até
 `dias_para_retirada` dias depois. O calendário fecha o dia quando ele atinge
 `capacidade_balcao` retiradas.
 
+### Entrega exige quitação
+
+O livro só sai da loja com o valor **inteiro** pago. "Confirmada" garante o
+exemplar, não quer dizer quitada: quem adiantou só o sinal fica exatamente
+nesse estado.
+
+Por isso o que libera a entrega é o **saldo**, não o status. Com saldo em
+aberto, o botão "Livro entregue" fica desabilitado e o painel diz qual dos
+dois casos é — *pagamento pendente* (nada pago) ou *pagamento parcial*
+(faltam R$ X). O caminho para destravar é receber: pelo botão "Recebi … no
+balcão" ou pelo cliente quitando no site.
+
+O backend recusa igual, com 409 `pagamento_pendente` ou `pagamento_parcial` —
+desabilitar um botão nunca impediu ninguém de chamar a rota à mão.
+
 ### Estados da reserva
 
 ```
@@ -202,19 +219,47 @@ Estes caminhos exigem sessão logada, o que o ambiente de verificação da IA
 não consegue fazer. Foram verificados por build, lint e carregamento de
 módulo, mas **ninguém executou o fluxo real ainda**:
 
-- criar uma reserva e receber o comprovante
-- pagar (simulado) e ver o status virar `confirmada`
-- painel do livreiro com dados reais
+- **as telas** de reserva, pagamento, modal do comprovante, aba Equipe e
+  entrega — o `npm run testar` prova as regras por trás delas, mas ninguém
+  clicou nos botões ainda
 - upload de foto de perfil
-- **modal do comprovante** em Minhas reservas, com "já pago" e "falta pagar"
-- **aba Equipe**: promover, rebaixar e suspender contas
-- **entrega com conferência de código**, incluindo os casos de erro e trava
-- **backend inteiro contra o banco de verdade** — o que foi conferido sem a
-  chave `service_role` foi a camada HTTP: 200, 400, 401, 404, CORS recusando
-  origem estranha, cabeçalhos do `helmet` e o limitador devolvendo 429. A
-  criptografia e a matemática de preço foram testadas isoladamente e passam.
+- promover e suspender contas pela tela (a rota foi testada, a tela não)
 
 **Esta é a primeira coisa a testar numa próxima sessão.**
+
+### Verificado por teste automatizado
+
+Três suítes no backend (`npm run testar:tudo`), todas contra o banco de
+verdade e com token real. Todas passam.
+
+**`testar:seguranca`** — 11 ataques com credencial de cliente comum, todos
+recusados com 403: virar administrador, virar bibliotecário, mexer no
+próprio `ativo`, promover junto do telefone, ler o código cifrado, `select *`
+em reservas, criar reserva a R$ 0,01, marcar como paga, marcar como
+retirada, apagar reserva alheia, escrever na auditoria. E seis operações
+legítimas que continuam funcionando.
+
+**`testar:convites`** — convida um e-mail sem conta, cria a conta e confere
+que ela nasceu administradora; o convite queimado; promoção na hora para
+quem já tem conta; revogação; e 403 para cliente que tenta se convidar.
+
+**`testar`** — os nove passos do fluxo de reserva:
+
+| passo | resultado |
+|---|---|
+| criar reserva mandando preço falso | 201, e o servidor gravou o preço do catálogo |
+| dono recupera o próprio código | 200, igual ao da criação |
+| código em claro no banco | não está — só a cifra |
+| entregar sem ter pago | 409 `pagamento_pendente` |
+| pagar o sinal | 200, cobrou metade |
+| entregar com metade paga | 409 `pagamento_parcial` |
+| receber o saldo no balcão | 200 |
+| código errado | 422, com tentativas restantes |
+| código certo (minúsculo, sem hífen) | 200, status `retirada` |
+| entregar de novo | 409 `ja_retirada` |
+
+E por ataque manual com token de cliente: inserir reserva e gravar
+`valor_pago` voltam **403**.
 
 ### Não começado
 
@@ -232,6 +277,7 @@ módulo, mas **ninguém executou o fluxo real ainda**:
 | Arquivo | Quando usar |
 |---|---|
 | `instalacao_completa.sql` | **Monta o banco inteiro do zero.** É o único necessário para instalar |
+| `atualizacao.sql` | **Curto (200 linhas).** Traz um banco já instalado até a versão atual. Mesmo conteúdo do instalação, separado para colar sem risco de reaproveitar uma aba antiga |
 | `promover_administrador.sql` | Avulso: promove uma conta a administrador |
 | `historico/*.sql` | Registro de como o modelo evoluiu. **Não use para instalar** |
 
@@ -309,9 +355,11 @@ desconto_prevenda, capacidade_balcao, dias_para_retirada`
    está cheio, nunca quem reservou. Nome, e-mail e telefone de terceiros não
    atravessam essa fronteira.
 
-6. **`role` e `ativo` não são editáveis pelo cliente.**
-   `revoke update (role, ativo)`. Sem isso, uma requisição montada à mão
-   mandaria `role='administrador'` junto com o telefone.
+6. **`role` e `ativo` não são editáveis pelo cliente** — e cuidado ao mexer
+   nisto. `revoke update (coluna)` **não funciona** enquanto existir `update`
+   na tabela; ver *"Privilégio de coluna é aditivo"* logo abaixo. A proteção
+   real são três coisas juntas: `revoke update` na tabela, `grant update` nas
+   colunas permitidas e o gatilho `proteger_perfil`.
 
 7. **O estoque é conferido antes de gravar.** O gatilho
    `reservas_conferir_estoque` recusa a reserva que ultrapassa
@@ -329,7 +377,7 @@ fechou cada uma:
 | 2 | **Crítica** — o cliente definia o preço na criação: `preco_unitario`, `valor_total` e `valor_sinal` vinham calculados pelo navegador, sem conferência | `precos.servico.js` recalcula a partir de `livros.preco`; o esquema Zod nem aceita esses campos |
 | 3 | **Grave** — o código de retirada era sequencial **e** visível ao livreiro, o que tornava a trava antifraude impossível | código aleatório, gravado cifrado e hasheado; `revoke select` nas duas colunas |
 | 4 | **Média** — venda acima do estoque: `recalcular_estoque` usava `greatest(…, 0)` e apenas zerava o disponível em silêncio | gatilho `reservas_conferir_estoque` recusa antes de gravar |
-| 5 | **Menor** — `profiles.ativo` era gravável pelo cliente | `revoke update (ativo)` |
+| 5 | **Crítica (achada no teste)** — qualquer cliente logado virava administrador com um `PATCH`. O `revoke update (role)` que existia desde agosto **nunca funcionou**: privilégio de coluna é aditivo ao de tabela | `revoke update` na tabela + `grant update` nas colunas permitidas + gatilho `proteger_perfil` |
 | 6 | **Menor** — nenhum limite de tentativa em lugar nenhum | `express-rate-limit`: 120/min geral, 20/min em escrita, 5/15 min por reserva na entrega |
 
 Reforços que vieram junto: `helmet` com CSP restritiva, CORS por lista
@@ -431,6 +479,29 @@ dela.
 
 Leitura pública protegida por RLS não ganha nada indo por um salto de rede a
 mais. O que o backend guarda é o que o navegador não pode decidir.
+
+### Convites: papel que espera a pessoa
+
+O administrador pré-autoriza um e-mail com um papel. Quando essa pessoa
+entra pela **primeira vez** — por senha ou pelo Google —, o gatilho
+`handle_new_user` encontra o convite e cria o perfil já com o papel escolhido.
+
+O papel nunca vem do formulário de cadastro. Vem de um lugar só: a tabela
+`convites`, que só o backend escreve, depois de conferir que quem pediu é
+administrador.
+
+Três decisões que valem lembrar:
+
+- **Conta que já existe é promovida na hora.** O gatilho não roda de novo
+  para quem já entrou, então um convite ficaria pendente para sempre. O
+  servidor devolve `promovido: true` e a tela conta que foi isso.
+- **Convite vale 30 dias.** Convite esquecido é porta aberta meses depois,
+  para um endereço que talvez nem seja mais da mesma pessoa.
+- **Expirado continua na lista, marcado.** Sumir em silêncio faria o
+  administrador achar que a pessoa entrou.
+
+> Convidar é entregar poder a quem controla aquela caixa de e-mail. A tela
+> diz isso, não só esta documentação.
 
 ### Senhas
 
@@ -558,6 +629,84 @@ Duas lições que viraram código:
 2. **Projeto gratuito do Supabase pausa por inatividade** e, se ficar pausado
    tempo demais, pode ser removido. Se o projeto for importante, entre nele
    de vez em quando ou faça backup pelo painel.
+
+### Privilégio de coluna é aditivo — `revoke` de coluna não protege
+
+**A falha mais séria já encontrada neste projeto**, e ela ficou aberta por
+semanas justamente porque parecia resolvida.
+
+Desde agosto o schema trazia, com um comentário explicando que aquilo
+impedia escalada de privilégio:
+
+```sql
+revoke update (role) on public.profiles from authenticated;
+```
+
+Em 01/09/2026, um teste com token de cliente comum devolveu **200**:
+
+```bash
+curl -X PATCH "$URL/rest/v1/profiles?id=eq.$MEU_ID" \
+  -H "apikey: $ANON" -H "Authorization: Bearer $MEU_TOKEN" \
+  -d '{"role":"administrador"}'
+```
+
+A conta virou administradora. Qualquer cliente cadastrado podia fazer isso.
+
+**O motivo** é uma regra do Postgres fácil de ler ao contrário: privilégio
+de **coluna** é *aditivo* ao de tabela, nunca subtrativo. O Supabase concede
+`update` na tabela inteira para `authenticated`; o `revoke` de coluna apenas
+remove uma concessão específica que nunca existiu. O comando roda sem erro,
+não avisa nada, e não protege nada.
+
+Pior: a conferência usual reforçava a ilusão. Consultar
+`information_schema.column_privileges` mostra as colunas com concessão
+*explícita* — e como não havia nenhuma, a lista vinha vazia, o que parecia
+"está tudo trancado".
+
+**A correção tem três camadas:**
+
+```sql
+revoke update on public.profiles from authenticated;         -- tira da tabela
+grant update (nome, foto_url, tema, telefone, atualizado_em) -- devolve o que pode
+    on public.profiles to authenticated;
+```
+
+mais o gatilho `proteger_perfil`, que recusa mudança de `role` e `ativo`
+quando `current_user = 'authenticated'`. O gatilho existe porque um `grant
+all` de template do Supabase reabriria o buraco em silêncio; ele sobrevive a
+isso.
+
+O mesmo erro estava em `revoke select (codigo_cifrado)` — corrigido do mesmo
+jeito.
+
+**A lição de método, que vale além deste caso:** eu havia *documentado* essa
+proteção como funcionando sem nunca ter tentado atacá-la. Comando que roda
+sem erro não é comando que funciona. Controle de acesso só está verificado
+depois que alguém tenta passar por cima dele com credencial de verdade.
+
+### `create table if not exists` não atualiza nada
+
+O `instalacao_completa.sql` serve a dois casos: instalar do zero e atualizar
+um banco existente. A primeira tentativa de rodá-lo depois da blindagem
+morreu assim:
+
+```
+ERROR: 42703: column "codigo_cifrado" of relation "public.reservas" does not exist
+```
+
+A causa é fácil de reproduzir sem perceber: as colunas novas estavam no
+`create table if not exists`, e logo abaixo vinha o `comment on column`
+delas. Num banco onde a tabela **já existe**, o `create table` não faz nada
+— nem cria as colunas —, e o `comment on` então bate numa coluna
+inexistente e derruba o arquivo inteiro.
+
+A regra que ficou: **num arquivo que também atualiza, tudo que toca uma
+coluna nova vai depois do `alter table ... add column if not exists`**, na
+seção 1.5. Vale para comentários, índices, `revoke` de coluna e policies.
+
+O `create table` continua listando as colunas novas — é o que faz a
+instalação limpa nascer completa. Ele só não pode ser a única garantia de
+que elas existem.
 
 ### O Google é por projeto, não por conta
 
@@ -740,6 +889,52 @@ Em ordem de valor:
 ---
 
 ## 10. Histórico
+
+### 01/09/2026 (noite, 2) — convites por e-mail
+
+**Convite pré-autoriza um Gmail.** O administrador digita o endereço e
+escolhe o papel; quando a pessoa entra pela primeira vez, por senha ou pelo
+Google, já chega com ele. Quem aplica é o gatilho `handle_new_user`, no
+instante em que a conta nasce — o papel nunca vem do formulário.
+
+Se a conta já existe, não há primeiro acesso para interceptar: o servidor
+promove na hora e a tela diz que foi isso que aconteceu, em vez de deixar um
+convite pendente para sempre.
+
+Convite vale 30 dias, é único por e-mail enquanto pendente, e some da lista
+quando usado. Expirado fica visível e marcado — sumir faria o administrador
+achar que a pessoa entrou.
+
+**Bug corrigido:** ao remover as policies de escrita de `reservas` eu tirei
+também os `drop policy`, então num banco já instalado elas sobreviveram. A
+proteção ficou dependendo só do `revoke` de tabela. Agora os drops são
+explícitos.
+
+**`database/atualizacao.sql`:** arquivo curto que traz um banco instalado
+até a versão atual, criado porque o `instalacao_completa.sql` tem 900 linhas
+e foi rodado duas vezes a partir de uma aba salva antiga.
+
+### 01/09/2026 (noite) — escalada de privilégio e fluxo verificado
+
+**A falha mais séria do projeto, achada por ataque e não por leitura.** Com
+token de cliente comum, um `PATCH` em `profiles` devolvia 200 e tornava a
+conta administradora. O `revoke update (role)` que existia desde agosto
+nunca funcionou — ver *"Privilégio de coluna é aditivo"* na seção 8.
+Corrigido com `revoke` de tabela + `grant` por coluna + gatilho
+`proteger_perfil`.
+
+**Entrega passou a exigir quitação.** Pagar só o sinal deixa a reserva
+"confirmada", e isso liberava a entrega — livro saindo da loja pela metade
+do valor. Agora o que decide é o saldo, com mensagem distinguindo pendente
+de parcial, e o botão "Recebi … no balcão" recebendo o que falta.
+
+**Painel:** a lista de reservas passou a liderar pelo **nome do cliente**,
+com o número da reserva como legenda e o autor sob o título. O código de
+retirada não aparece em lugar nenhum do painel — é o cliente que o diz.
+
+**`npm run testar`:** teste que percorre o fluxo inteiro contra o banco real
+e apaga o que cria. Passou nos nove passos, incluindo o servidor ignorando
+um preço falsificado (gravou R$ 42,90 quando o cliente pediu R$ 0,01).
 
 ### 01/09/2026 — backend, entrega com código e blindagem
 

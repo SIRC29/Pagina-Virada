@@ -8,7 +8,11 @@
   "scripts": {
     "dev": "node --watch src/servidor.js",
     "start": "node src/servidor.js",
-    "chave": "node -e \"console.log(require('crypto').randomBytes(32).toString('base64'))\""
+    "chave": "node -e \"console.log(require('crypto').randomBytes(32).toString('base64'))\"",
+    "testar": "node testes/fluxo-completo.mjs",
+    "testar:seguranca": "node testes/seguranca.mjs",
+    "testar:convites": "node testes/convites.mjs",
+    "testar:tudo": "npm run testar:seguranca && npm run testar:convites && npm run testar"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.112.3",

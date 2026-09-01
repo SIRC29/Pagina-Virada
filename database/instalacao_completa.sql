@@ -171,10 +171,10 @@ create table if not exists public.reservas (
     )
 );
 
-comment on column public.reservas.codigo_cifrado is
-    'Código de retirada em AES-256-GCM. A chave vive só no backend: nem o administrador consultando este banco consegue ler.';
-comment on column public.reservas.codigo_hash is
-    'SHA-256 do código com pepper. Serve para o índice único e para conferir a entrega sem decifrar.';
+-- Os comentários de codigo_cifrado e codigo_hash ficam na seção 1.5, e não
+-- aqui: num banco que já existe, o `create table if not exists` acima não
+-- faz nada, então as colunas novas só passam a existir depois do
+-- `alter table`. Comentar antes disso derruba o arquivo inteiro.
 comment on column public.reservas.preco_unitario is
     'Preço congelado na reserva. Se a livraria reajustar depois, vale o combinado.';
 comment on column public.reservas.valor_pago is
@@ -217,6 +217,35 @@ create table if not exists public.auditoria (
     criado_em  timestamptz not null default now()
 );
 
+-- --------------------------------------------------- convites
+--
+-- Um e-mail pré-autorizado a entrar já com papel de equipe.
+--
+-- Sem isto, promover alguém exige que a pessoa se cadastre primeiro, o
+-- administrador espere, procure a conta na lista e só então promova. Com o
+-- convite, o papel já está esperando quando ela entra pela primeira vez.
+--
+-- O convite vale para o PRIMEIRO acesso e some depois: `usado_em` marca o
+-- consumo, e o índice parcial abaixo impede dois convites pendentes para o
+-- mesmo e-mail.
+create table if not exists public.convites (
+    id          bigint generated always as identity primary key,
+    email       varchar(150) not null,
+    papel       varchar(20) not null,
+    criado_por  uuid references auth.users(id) on delete set null,
+    criado_em   timestamptz not null default now(),
+    -- Convite esquecido é porta aberta. Trinta dias e ele deixa de valer.
+    expira_em   timestamptz not null default now() + interval '30 days',
+    usado_em    timestamptz,
+    usado_por   uuid references auth.users(id) on delete set null,
+
+    constraint convites_papel_check
+        check (papel in ('cliente', 'bibliotecario', 'administrador'))
+);
+
+comment on table public.convites is
+    'E-mails pré-autorizados. O gatilho handle_new_user consome no primeiro acesso.';
+
 -- =========================================================
 -- 1.5 AJUSTES EM INSTALAÇÃO JÁ EXISTENTE
 -- =========================================================
@@ -240,6 +269,13 @@ drop index if exists public.reservas_codigo_unico;
 drop sequence if exists public.reserva_codigo_seq;
 
 alter table public.reservas drop column if exists codigo;
+
+comment on column public.reservas.codigo_cifrado is
+    'Código de retirada em AES-256-GCM. A chave vive só no backend: nem o administrador consultando este banco consegue ler.';
+comment on column public.reservas.codigo_hash is
+    'HMAC-SHA-256 do código com pimenta. Serve para o índice único e para conferir a entrega sem decifrar.';
+comment on column public.reservas.tentativas_entrega is
+    'Erros de código no balcão. Cinco travam por 15 min; dez travam até um administrador liberar.';
 
 -- =========================================================
 -- 2. ÍNDICES
@@ -270,6 +306,13 @@ create unique index if not exists reservas_codigo_hash_unico
 -- Auditoria: sempre lida do mais recente para o mais antigo.
 create index if not exists auditoria_recente_idx
     on public.auditoria (criado_em desc);
+
+-- Um convite pendente por e-mail. Índice PARCIAL: convites já usados podem
+-- se repetir para o mesmo endereço (a pessoa pode ser convidada de novo
+-- depois de sair da equipe), mas pendentes não.
+create unique index if not exists convites_pendente_unico
+    on public.convites (lower(email))
+    where usado_em is null;
 
 -- =========================================================
 -- 3. FUNÇÕES AUXILIARES
@@ -311,17 +354,44 @@ grant execute on function public.tem_papel(text[]) to authenticated;
 
 -- --------------------------------------------------- perfil ao cadastrar
 --
--- O papel é fixo em 'cliente' e NUNCA vem do formulário: se viesse, qualquer
--- visitante se cadastraria como administrador. Nome e foto são aproveitados
--- do provedor — o Google manda 'name' e 'avatar_url'; o cadastro por e-mail
--- manda o 'nome' enviado em options.data.
+-- O papel NUNCA vem do formulário: se viesse, qualquer visitante se
+-- cadastraria como administrador. Ele vem de um lugar só — a tabela de
+-- convites, preenchida por um administrador logado — e, na falta de
+-- convite, é 'cliente'.
+--
+-- Nome e foto são aproveitados do provedor: o Google manda 'name' e
+-- 'avatar_url'; o cadastro por e-mail manda o 'nome' de options.data.
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
 security definer
 set search_path = public
 as $$
+declare
+    v_convite bigint;
+    v_papel   text;
 begin
+    /*
+      Convite pendente para este e-mail?
+
+      Comparação em minúsculas porque ninguém digita e-mail com cuidado, e
+      `Fulano@Gmail.com` é a mesma caixa que `fulano@gmail.com`.
+
+      A validade importa: convite esquecido num canto é porta aberta meses
+      depois, para um endereço que talvez já nem seja da mesma pessoa.
+    */
+    select c.id, c.papel into v_convite, v_papel
+      from public.convites c
+     where lower(c.email) = lower(new.email)
+       and c.usado_em is null
+       and c.expira_em > now()
+     order by c.criado_em desc
+     limit 1;
+
+    if v_convite is null then
+        v_papel := 'cliente';
+    end if;
+
     insert into public.profiles (id, nome, foto_url, role)
     values (
         new.id,
@@ -335,9 +405,20 @@ begin
             new.raw_user_meta_data->>'avatar_url',
             new.raw_user_meta_data->>'picture'
         ),
-        'cliente'
+        v_papel
     )
     on conflict (id) do nothing;
+
+    -- Queima o convite. Ele vale para o primeiro acesso, não para sempre.
+    if v_convite is not null then
+        update public.convites
+           set usado_em = now(), usado_por = new.id
+         where id = v_convite;
+
+        insert into public.auditoria (ator_id, acao, alvo, detalhe)
+        values (new.id, 'convite_usado', new.id::text,
+                jsonb_build_object('email', new.email, 'papel', v_papel));
+    end if;
 
     return new;
 end $$;
@@ -524,6 +605,7 @@ alter table public.livros        enable row level security;
 alter table public.reservas      enable row level security;
 alter table public.configuracoes enable row level security;
 alter table public.auditoria     enable row level security;
+alter table public.convites      enable row level security;
 
 -- --------------------------------------------------- categorias
 drop policy if exists "Categorias são públicas" on public.categorias;
@@ -554,17 +636,74 @@ on public.profiles for update to authenticated
 using (auth.uid() = id)
 with check (auth.uid() = id);
 
--- A coluna role fica de fora do alcance do cliente. A policy acima libera a
--- linha inteira, e sem esta trava uma requisição montada à mão poderia
--- mandar role='administrador' junto com o telefone.
-revoke update (role) on public.profiles from authenticated;
-revoke update (role) on public.profiles from anon;
+/*
+  ATENÇÃO — a armadilha mais séria já encontrada neste projeto.
 
--- `ativo` alimenta tem_papel(). Não dá escalada de privilégio — ninguém
--- vira administrador se desativando —, mas é estado administrativo, não
--- preferência de quem usa. Quem suspende uma conta é a livraria.
-revoke update (ativo) on public.profiles from authenticated;
-revoke update (ativo) on public.profiles from anon;
+  Durante meses este arquivo trazia apenas:
+
+      revoke update (role) on public.profiles from authenticated;
+
+  e a documentação afirmava que o cliente não conseguia mudar o próprio
+  papel. Era falso. Em 01/09/2026 um teste com token de cliente comum
+  devolveu 200:
+
+      PATCH /rest/v1/profiles?id=eq.<meu_id>   {"role":"administrador"}
+
+  O motivo é uma regra do Postgres fácil de ler errado: privilégio de
+  COLUNA é ADITIVO ao de tabela, nunca subtrativo. O Supabase concede
+  `update` na TABELA inteira para `authenticated`; revogar a coluna apenas
+  remove uma concessão específica que nunca existiu. O `revoke` rodava sem
+  erro e não protegia nada.
+
+  A correção tem duas camadas, porque uma só não basta:
+
+    1. Tirar o update da tabela e devolver coluna a coluna. Só assim o
+       privilégio de coluna passa a valer.
+    2. Um gatilho que recusa a mudança. É o que sobrevive ao dia em que
+       alguém rodar um `grant all` de template do Supabase e reabrir o
+       buraco sem perceber.
+*/
+
+revoke update on public.profiles from authenticated;
+revoke update on public.profiles from anon;
+
+-- O que a pessoa realmente edita no próprio perfil. `role`, `ativo`, `id` e
+-- `criado_em` ficam fora — não são preferência de quem usa.
+grant update (nome, foto_url, tema, telefone, atualizado_em)
+    on public.profiles to authenticated;
+
+create or replace function public.proteger_perfil()
+returns trigger
+language plpgsql
+as $$
+begin
+    /*
+      `current_user` é o papel do banco na conexão, e o PostgREST faz
+      `set local role authenticated` para pedidos do navegador. O backend
+      chega como `service_role` e o SQL Editor como `postgres` — os dois
+      passam, porque promover alguém é justamente o trabalho deles.
+    */
+    if current_user <> 'authenticated' then
+        return new;
+    end if;
+
+    if new.role is distinct from old.role then
+        raise exception 'O papel de uma conta só muda pela administração.'
+            using errcode = 'insufficient_privilege';
+    end if;
+
+    if new.ativo is distinct from old.ativo then
+        raise exception 'O estado de uma conta só muda pela administração.'
+            using errcode = 'insufficient_privilege';
+    end if;
+
+    return new;
+end $$;
+
+drop trigger if exists profiles_proteger on public.profiles;
+create trigger profiles_proteger
+    before update on public.profiles
+    for each row execute function public.proteger_perfil();
 
 -- --------------------------------------------------- livros
 drop policy if exists "Vitrine é pública" on public.livros;
@@ -594,6 +733,19 @@ create policy "Livreiros veem todas as reservas"
 on public.reservas for select to authenticated
 using (public.tem_papel(array['bibliotecario', 'administrador']));
 
+/*
+  As três policies de escrita são DERRUBADAS, não recriadas.
+
+  Numa instalação nova elas nunca existiram e estes drops não fazem nada.
+  Num banco que já rodou uma versão anterior, elas estão lá — e esquecer
+  destes drops foi um erro real: a proteção ficou dependendo só do `revoke`
+  de tabela logo abaixo. Funcionava, mas por um fio: bastaria um
+  `grant all on all tables` de tutorial para as policies voltarem a valer.
+*/
+drop policy if exists "Cada um cria a própria reserva" on public.reservas;
+drop policy if exists "Cada um altera a própria reserva" on public.reservas;
+drop policy if exists "Livreiros atualizam reservas" on public.reservas;
+
 -- NENHUMA policy de insert, update ou delete. Isto é deliberado.
 --
 -- As policies que existiam aqui liberavam a linha INTEIRA para o dono e
@@ -611,16 +763,31 @@ using (public.tem_papel(array['bibliotecario', 'administrador']));
 revoke insert, update, delete on public.reservas from authenticated;
 revoke insert, update, delete on public.reservas from anon;
 
--- E o código não é lido nem pelo dono da linha.
---
--- A cifra sem a chave não serve para nada, mas não há motivo para ela sair
--- do servidor. Isto vale sobretudo para o livreiro, que enxerga TODAS as
--- reservas: o requisito é que ele confira o código, não que o consulte.
---
--- Efeito prático: `select *` em reservas passa a dar erro de permissão. O
--- frontend lista as colunas que quer — ver CAMPOS em services/reservas.js.
-revoke select (codigo_cifrado, codigo_hash) on public.reservas from authenticated;
-revoke select (codigo_cifrado, codigo_hash) on public.reservas from anon;
+/*
+  E o código não é lido nem pelo dono da linha.
+
+  A cifra sem a chave não serve para nada, mas não há motivo para ela sair
+  do servidor — e isto vale sobretudo para o livreiro, que enxerga TODAS as
+  reservas: o requisito é que ele confira o código, não que o consulte.
+
+  Mesma armadilha do bloco de `profiles` acima: `revoke select (coluna)`
+  não subtrai nada de quem tem `select` na tabela inteira. Por isso aqui
+  também se tira a tabela e se devolve coluna a coluna.
+
+  Efeito prático: `select *` em reservas passa a dar erro de permissão. O
+  frontend lista as colunas que quer — ver CAMPOS em services/reservas.js.
+*/
+revoke select on public.reservas from authenticated;
+revoke select on public.reservas from anon;
+
+grant select (
+    id, livro_id, usuario_id, data_retirada, quantidade,
+    nome_contato, email_contato, telefone_contato,
+    preco_unitario, valor_total, valor_sinal, valor_pago,
+    forma_pagamento, meio_pagamento, parcelas, pago_em,
+    status, observacao, tentativas_entrega, entregue_em,
+    criado_em, atualizado_em
+) on public.reservas to authenticated;
 
 -- --------------------------------------------------- auditoria
 drop policy if exists "Administrador lê a auditoria" on public.auditoria;
@@ -630,6 +797,22 @@ using (public.tem_papel(array['administrador']));
 
 revoke insert, update, delete on public.auditoria from authenticated;
 revoke insert, update, delete on public.auditoria from anon;
+
+-- --------------------------------------------------- convites
+--
+-- Um convite é uma promessa de poder. Quem cria é o backend, com a
+-- service_role, depois de conferir que quem pediu é administrador.
+--
+-- O `anon` nem lê: a lista de convites pendentes diria a um visitante quais
+-- e-mails estão prestes a virar administradores da livraria.
+drop policy if exists "Administrador lê os convites" on public.convites;
+create policy "Administrador lê os convites"
+on public.convites for select to authenticated
+using (public.tem_papel(array['administrador']));
+
+revoke insert, update, delete on public.convites from authenticated;
+revoke insert, update, delete on public.convites from anon;
+revoke select on public.convites from anon;
 
 -- --------------------------------------------------- configuracoes
 drop policy if exists "Configurações são públicas" on public.configuracoes;
@@ -817,8 +1000,14 @@ where not exists (
 --
 -- O resultado esperado numa instalação nova:
 --   categorias 11 | configuracoes 1 | livros 11 | em_prevenda 4
---   sem_categoria 0 | sem_preco 0 | funcoes 4 | baldes 2
---   escrita_reservas_cliente 0 | codigo_em_claro 0
+--   sem_categoria 0 | sem_preco 0 | funcoes 5 | baldes 2
+--
+-- E os CINCO abaixo, que são a prova da blindagem — todos ZERO:
+--   escrita_reservas_cliente 0   nenhuma policy de escrita sobrou
+--   codigo_em_claro 0            a coluna  não existe mais
+--   update_tabela_perfis 0       o cliente não escreve na tabela inteira
+--   pode_mudar_papel 0           nem em role/ativo
+--   select_tabela_reservas 0     nem lê o código cifrado
 --
 -- As duas últimas são as que provam a blindagem:
 --   escrita_reservas_cliente = 0  → o navegador não escreve mais em reservas
@@ -834,11 +1023,27 @@ select
     (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'public'
         and p.proname in ('tem_papel', 'retiradas_por_dia', 'recalcular_estoque',
-                          'reservas_conferir_estoque'))                  as funcoes,
+                          'reservas_conferir_estoque', 'proteger_perfil')) as funcoes,
     (select count(*) from storage.buckets where id in ('avatares', 'capas')) as baldes,
     (select count(*) from pg_policies
       where schemaname = 'public' and tablename = 'reservas'
         and cmd in ('INSERT', 'UPDATE', 'DELETE'))         as escrita_reservas_cliente,
     (select count(*) from information_schema.columns
       where table_schema = 'public' and table_name = 'reservas'
-        and column_name = 'codigo')                        as codigo_em_claro;
+        and column_name = 'codigo')                        as codigo_em_claro,
+
+    -- Os dois abaixo são a prova de que a escalada de privilégio fechou.
+    -- Enquanto houver update na TABELA, o privilégio de coluna não vale
+    -- nada e o cliente se promove sozinho.
+    (select count(*) from information_schema.role_table_grants
+      where table_schema = 'public' and table_name = 'profiles'
+        and grantee = 'authenticated'
+        and privilege_type = 'UPDATE')                     as update_tabela_perfis,
+    (select count(*) from information_schema.column_privileges
+      where table_schema = 'public' and table_name = 'profiles'
+        and grantee = 'authenticated' and privilege_type = 'UPDATE'
+        and column_name in ('role', 'ativo'))              as pode_mudar_papel,
+    (select count(*) from information_schema.role_table_grants
+      where table_schema = 'public' and table_name = 'reservas'
+        and grantee = 'authenticated'
+        and privilege_type = 'SELECT')                    as select_tabela_reservas;

@@ -132,3 +132,4 @@ export async function chamar(caminho, { metodo = 'GET', corpo } = {}) {
 export const buscar = (caminho) => chamar(caminho)
 export const enviar = (caminho, corpo) => chamar(caminho, { metodo: 'POST', corpo })
 export const trocar = (caminho, corpo) => chamar(caminho, { metodo: 'PUT', corpo })
+export const apagar = (caminho) => chamar(caminho, { metodo: 'DELETE' })
