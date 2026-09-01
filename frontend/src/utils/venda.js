@@ -170,3 +170,15 @@ export const STATUS_RESERVA = {
 export function podeCancelar(reserva) {
   return ['aguardando_pagamento', 'confirmada'].includes(reserva.status)
 }
+
+/**
+ * Número visível da reserva.
+ *
+ * NÃO é o código de retirada. O código virou segredo do cliente — nem o
+ * livreiro o conhece —, e ainda assim as duas partes precisam de um jeito
+ * de apontar para a mesma reserva ao telefone ou no balcão. Este número
+ * serve para isso: identifica sem autorizar nada.
+ */
+export function numeroDaReserva(reserva) {
+  return `Nº ${String(reserva?.id ?? 0).padStart(6, '0')}`
+}

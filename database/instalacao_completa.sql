@@ -17,7 +17,12 @@
 --   3. Copie URL e anon key para frontend/.env.
 --   4. Crie sua conta pelo site e rode promover_administrador.sql.
 --
--- É idempotente: rodar de novo não duplica nem quebra nada.
+-- É idempotente: rodar de novo não duplica nem quebra nada. E serve também
+-- para ATUALIZAR um banco que já rodou uma versão anterior — a seção 1.5
+-- cuida disso. Rode este arquivo de novo sempre que ele mudar.
+--
+-- ATENÇÃO na atualização: a coluna `reservas.codigo` é removida. Reservas
+-- antigas perdem o código em texto claro, de propósito (ver seção 3).
 --
 -- O QUE ESTE ARQUIVO NÃO FAZ
 --   Não recria usuários. Contas vivem em auth.users, que é gerenciado pelo
@@ -117,7 +122,14 @@ create table if not exists public.reservas (
     usuario_id        uuid not null default auth.uid()
                           references auth.users(id) on delete cascade,
 
-    codigo            text,
+    -- O código de retirada NÃO fica em texto claro aqui. Ver a seção 3.
+    codigo_cifrado    text,
+    codigo_hash       text,
+
+    -- Quantas vezes alguém errou o código no balcão. Trava a entrega.
+    tentativas_entrega integer not null default 0,
+    entregue_em       timestamptz,
+
     data_retirada     date not null,
     quantidade        integer not null default 1,
 
@@ -159,8 +171,10 @@ create table if not exists public.reservas (
     )
 );
 
-comment on column public.reservas.codigo is
-    'Código apresentado no balcão. Gerado pelo banco, nunca pelo navegador.';
+comment on column public.reservas.codigo_cifrado is
+    'Código de retirada em AES-256-GCM. A chave vive só no backend: nem o administrador consultando este banco consegue ler.';
+comment on column public.reservas.codigo_hash is
+    'SHA-256 do código com pepper. Serve para o índice único e para conferir a entrega sem decifrar.';
 comment on column public.reservas.preco_unitario is
     'Preço congelado na reserva. Se a livraria reajustar depois, vale o combinado.';
 comment on column public.reservas.valor_pago is
@@ -189,6 +203,44 @@ create table if not exists public.configuracoes (
     )
 );
 
+-- --------------------------------------------------- auditoria
+--
+-- Registro de quem fez o que nas duas operações que mais pesam: trocar o
+-- papel de alguém e dar um livro por entregue. Escrita só pelo backend
+-- (service_role); leitura só para administrador.
+create table if not exists public.auditoria (
+    id         bigint generated always as identity primary key,
+    ator_id    uuid references auth.users(id) on delete set null,
+    acao       varchar(40) not null,
+    alvo       text,
+    detalhe    jsonb,
+    criado_em  timestamptz not null default now()
+);
+
+-- =========================================================
+-- 1.5 AJUSTES EM INSTALAÇÃO JÁ EXISTENTE
+-- =========================================================
+--
+-- Este arquivo instala do zero E atualiza um banco que já rodou uma versão
+-- anterior. Os comandos abaixo só têm efeito no segundo caso.
+--
+-- ATENÇÃO: a coluna `codigo` some. Reservas antigas perdem o código em
+-- texto claro — que é justamente o ponto, já que ele era sequencial
+-- (PV-2026-0001, adivinhável) e ficava visível para o livreiro.
+
+alter table public.reservas
+    add column if not exists codigo_cifrado text,
+    add column if not exists codigo_hash text,
+    add column if not exists tentativas_entrega integer not null default 0,
+    add column if not exists entregue_em timestamptz;
+
+drop trigger if exists reservas_codigo on public.reservas;
+drop function if exists public.gerar_codigo_reserva();
+drop index if exists public.reservas_codigo_unico;
+drop sequence if exists public.reserva_codigo_seq;
+
+alter table public.reservas drop column if exists codigo;
+
 -- =========================================================
 -- 2. ÍNDICES
 -- =========================================================
@@ -210,6 +262,14 @@ create index if not exists reservas_usuario_idx
 -- Painel do livreiro e calendário: faixa de datas de retirada.
 create index if not exists reservas_data_retirada_idx
     on public.reservas (data_retirada);
+
+-- Dois códigos iguais quebrariam a conferência no balcão.
+create unique index if not exists reservas_codigo_hash_unico
+    on public.reservas (codigo_hash);
+
+-- Auditoria: sempre lida do mais recente para o mais antigo.
+create index if not exists auditoria_recente_idx
+    on public.auditoria (criado_em desc);
 
 -- =========================================================
 -- 3. FUNÇÕES AUXILIARES
@@ -283,18 +343,60 @@ begin
 end $$;
 
 -- --------------------------------------------------- código da reserva
-create sequence if not exists public.reserva_codigo_seq;
+--
+-- Não existe mais gerador aqui. O código nasce no backend, aleatório, e
+-- chega a este banco já cifrado — porque o requisito é que nem o livreiro
+-- conheça o código do cliente, e um número que o banco gera em sequência
+-- (PV-2026-0001, PV-2026-0002…) qualquer um adivinha.
+--
+-- Ver backend/src/utilitarios/codigo.js e criptografia.js.
 
-create or replace function public.gerar_codigo_reserva()
+-- --------------------------------------------------- trava de estoque
+--
+-- Recalcular o estoque depois do fato não impede vender o que não existe:
+-- `recalcular_estoque` usa greatest(…, 0), então reservar 10 exemplares de
+-- um livro que tem 1 apenas zerava o disponível, em silêncio.
+--
+-- Esta função recusa antes de gravar. O `for update` na linha do livro
+-- serializa reservas simultâneas: duas pessoas lendo "1 disponível" ao
+-- mesmo tempo não conseguem mais levar as duas.
+create or replace function public.reservas_conferir_estoque()
 returns trigger
 language plpgsql
+security definer
+set search_path = public
 as $$
+declare
+    v_total        integer;
+    v_comprometido integer;
 begin
-    if new.codigo is null then
-        new.codigo := 'PV-'
-            || to_char(now() at time zone 'America/Sao_Paulo', 'YYYY')
-            || '-'
-            || lpad(nextval('public.reserva_codigo_seq')::text, 4, '0');
+    -- Status que não seguram exemplar (cancelada, expirada) não precisam
+    -- de conferência — inclusive para que cancelar nunca seja recusado.
+    if new.status not in ('aguardando_pagamento', 'confirmada', 'retirada') then
+        return new;
+    end if;
+
+    select quantidade_total into v_total
+      from public.livros
+     where id = new.livro_id
+       for update;
+
+    if v_total is null then
+        raise exception 'Livro % não encontrado.', new.livro_id
+            using errcode = 'foreign_key_violation';
+    end if;
+
+    select coalesce(sum(r.quantidade), 0) into v_comprometido
+      from public.reservas r
+     where r.livro_id = new.livro_id
+       and r.status in ('aguardando_pagamento', 'confirmada', 'retirada')
+       and (tg_op = 'INSERT' or r.id is distinct from new.id);
+
+    if v_comprometido + new.quantidade > v_total then
+        raise exception
+            'Estoque insuficiente: % exemplar(es) livre(s), % pedido(s).',
+            greatest(v_total - v_comprometido, 0), new.quantidade
+            using errcode = 'check_violation';
     end if;
 
     return new;
@@ -384,13 +486,10 @@ create trigger on_auth_user_created
     after insert on auth.users
     for each row execute function public.handle_new_user();
 
-drop trigger if exists reservas_codigo on public.reservas;
-create trigger reservas_codigo
-    before insert on public.reservas
-    for each row execute function public.gerar_codigo_reserva();
-
-create unique index if not exists reservas_codigo_unico
-    on public.reservas (codigo);
+drop trigger if exists reservas_conferir_estoque on public.reservas;
+create trigger reservas_conferir_estoque
+    before insert or update of quantidade, livro_id, status on public.reservas
+    for each row execute function public.reservas_conferir_estoque();
 
 drop trigger if exists reservas_estoque on public.reservas;
 create trigger reservas_estoque
@@ -424,6 +523,7 @@ alter table public.profiles      enable row level security;
 alter table public.livros        enable row level security;
 alter table public.reservas      enable row level security;
 alter table public.configuracoes enable row level security;
+alter table public.auditoria     enable row level security;
 
 -- --------------------------------------------------- categorias
 drop policy if exists "Categorias são públicas" on public.categorias;
@@ -460,6 +560,12 @@ with check (auth.uid() = id);
 revoke update (role) on public.profiles from authenticated;
 revoke update (role) on public.profiles from anon;
 
+-- `ativo` alimenta tem_papel(). Não dá escalada de privilégio — ninguém
+-- vira administrador se desativando —, mas é estado administrativo, não
+-- preferência de quem usa. Quem suspende uma conta é a livraria.
+revoke update (ativo) on public.profiles from authenticated;
+revoke update (ativo) on public.profiles from anon;
+
 -- --------------------------------------------------- livros
 drop policy if exists "Vitrine é pública" on public.livros;
 create policy "Vitrine é pública"
@@ -488,22 +594,42 @@ create policy "Livreiros veem todas as reservas"
 on public.reservas for select to authenticated
 using (public.tem_papel(array['bibliotecario', 'administrador']));
 
-drop policy if exists "Cada um cria a própria reserva" on public.reservas;
-create policy "Cada um cria a própria reserva"
-on public.reservas for insert to authenticated
-with check (auth.uid() = usuario_id);
+-- NENHUMA policy de insert, update ou delete. Isto é deliberado.
+--
+-- As policies que existiam aqui liberavam a linha INTEIRA para o dono e
+-- para o livreiro. Como quem escrevia era o navegador, dava para mandar
+-- um PATCH à mão com o próprio token e gravar valor_pago = 0.01, ou
+-- pular a reserva direto para status = 'retirada'. Dinheiro e status de
+-- entrega nunca podem ser decididos pelo lado de quem compra.
+--
+-- Agora só o backend escreve, com a service_role, que passa por cima do
+-- RLS. Ele recalcula o preço a partir de livros.preco antes de gravar.
+-- Sobram aqui apenas as duas policies de leitura acima.
+--
+-- Os revokes são cinto e suspensório: sem policy o RLS já barra, mas se
+-- alguém recriar uma policy sem pensar, o grant continua negando.
+revoke insert, update, delete on public.reservas from authenticated;
+revoke insert, update, delete on public.reservas from anon;
 
-drop policy if exists "Cada um altera a própria reserva" on public.reservas;
-create policy "Cada um altera a própria reserva"
-on public.reservas for update to authenticated
-using (auth.uid() = usuario_id)
-with check (auth.uid() = usuario_id);
+-- E o código não é lido nem pelo dono da linha.
+--
+-- A cifra sem a chave não serve para nada, mas não há motivo para ela sair
+-- do servidor. Isto vale sobretudo para o livreiro, que enxerga TODAS as
+-- reservas: o requisito é que ele confira o código, não que o consulte.
+--
+-- Efeito prático: `select *` em reservas passa a dar erro de permissão. O
+-- frontend lista as colunas que quer — ver CAMPOS em services/reservas.js.
+revoke select (codigo_cifrado, codigo_hash) on public.reservas from authenticated;
+revoke select (codigo_cifrado, codigo_hash) on public.reservas from anon;
 
-drop policy if exists "Livreiros atualizam reservas" on public.reservas;
-create policy "Livreiros atualizam reservas"
-on public.reservas for update to authenticated
-using (public.tem_papel(array['bibliotecario', 'administrador']))
-with check (public.tem_papel(array['bibliotecario', 'administrador']));
+-- --------------------------------------------------- auditoria
+drop policy if exists "Administrador lê a auditoria" on public.auditoria;
+create policy "Administrador lê a auditoria"
+on public.auditoria for select to authenticated
+using (public.tem_papel(array['administrador']));
+
+revoke insert, update, delete on public.auditoria from authenticated;
+revoke insert, update, delete on public.auditoria from anon;
 
 -- --------------------------------------------------- configuracoes
 drop policy if exists "Configurações são públicas" on public.configuracoes;
@@ -691,7 +817,12 @@ where not exists (
 --
 -- O resultado esperado numa instalação nova:
 --   categorias 11 | configuracoes 1 | livros 11 | em_prevenda 4
---   sem_categoria 0 | sem_preco 0 | funcoes 3 | baldes 2
+--   sem_categoria 0 | sem_preco 0 | funcoes 4 | baldes 2
+--   escrita_reservas_cliente 0 | codigo_em_claro 0
+--
+-- As duas últimas são as que provam a blindagem:
+--   escrita_reservas_cliente = 0  → o navegador não escreve mais em reservas
+--   codigo_em_claro          = 0  → a coluna `codigo` não existe mais
 
 select
     (select count(*) from public.categorias)                             as categorias,
@@ -702,5 +833,12 @@ select
     (select count(*) from public.livros where preco is null)             as sem_preco,
     (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'public'
-        and p.proname in ('tem_papel', 'retiradas_por_dia', 'recalcular_estoque')) as funcoes,
-    (select count(*) from storage.buckets where id in ('avatares', 'capas')) as baldes;
+        and p.proname in ('tem_papel', 'retiradas_por_dia', 'recalcular_estoque',
+                          'reservas_conferir_estoque'))                  as funcoes,
+    (select count(*) from storage.buckets where id in ('avatares', 'capas')) as baldes,
+    (select count(*) from pg_policies
+      where schemaname = 'public' and tablename = 'reservas'
+        and cmd in ('INSERT', 'UPDATE', 'DELETE'))         as escrita_reservas_cliente,
+    (select count(*) from information_schema.columns
+      where table_schema = 'public' and table_name = 'reservas'
+        and column_name = 'codigo')                        as codigo_em_claro;

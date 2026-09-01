@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { atualizarCapa, listarCapasExternas } from '../services/livros'
 import { hospedarCapa } from '../services/capas'
+import Modal from '../components/Modal'
+import { useAuth } from '../contexts/AuthContext'
 import {
+  cancelarReserva,
   confirmarRecebimento,
+  destravarEntrega,
+  entregarLivro,
   listarPorPeriodo,
-  mudarStatus,
 } from '../services/reservas'
+import Equipe from './painel/Equipe'
 import {
   diasDoMes,
   formatarData,
@@ -14,7 +19,7 @@ import {
   primeiroDiaDaSemana,
 } from '../utils/datas'
 import { formatarMoeda } from '../utils/moeda'
-import { ROTULO_PAGAMENTO, STATUS_RESERVA } from '../utils/venda'
+import { ROTULO_PAGAMENTO, STATUS_RESERVA, numeroDaReserva } from '../utils/venda'
 import './Painel.css'
 
 const DIAS_DA_SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
@@ -39,7 +44,11 @@ const MEIO = {
  */
 export default function Painel() {
   const agora = new Date()
+  const { perfil } = useAuth()
 
+  const ehAdministrador = perfil?.role === 'administrador'
+
+  const [aba, setAba] = useState('agenda')
   const [ano, setAno] = useState(agora.getFullYear())
   const [mes, setMes] = useState(agora.getMonth())
   const [reservas, setReservas] = useState([])
@@ -49,6 +58,9 @@ export default function Painel() {
   const [diaEscolhido, setDiaEscolhido] = useState(hoje())
   const [aberta, setAberta] = useState(null)
   const [agindo, setAgindo] = useState(false)
+
+  /** Reserva cujo código está sendo conferido no balcão. */
+  const [entregando, setEntregando] = useState(null)
 
   const carregar = useCallback(() => {
     const dias = diasDoMes(ano, mes)
@@ -135,32 +147,66 @@ export default function Painel() {
     <main className="container painel">
       <header className="painel__topo">
         <div>
-          <p className="olho">Agenda do balcão</p>
-          <h1 className="titulo-pagina">Reservas</h1>
+          <p className="olho">
+            {aba === 'agenda' ? 'Agenda do balcão' : 'Quem trabalha na livraria'}
+          </p>
+          <h1 className="titulo-pagina">
+            {aba === 'agenda' ? 'Reservas' : 'Equipe'}
+          </h1>
         </div>
 
-        <div className="painel__mes">
-          <button
-            type="button"
-            className="painel__seta"
-            onClick={() => mudarMes(-1)}
-            aria-label="Mês anterior"
-          >
-            ‹
-          </button>
+        {aba === 'agenda' && (
+          <div className="painel__mes">
+            <button
+              type="button"
+              className="painel__seta"
+              onClick={() => mudarMes(-1)}
+              aria-label="Mês anterior"
+            >
+              ‹
+            </button>
 
-          <span className="painel__mes-nome">{nomeDoMes(ano, mes)}</span>
+            <span className="painel__mes-nome">{nomeDoMes(ano, mes)}</span>
 
-          <button
-            type="button"
-            className="painel__seta"
-            onClick={() => mudarMes(1)}
-            aria-label="Próximo mês"
-          >
-            ›
-          </button>
-        </div>
+            <button
+              type="button"
+              className="painel__seta"
+              onClick={() => mudarMes(1)}
+              aria-label="Próximo mês"
+            >
+              ›
+            </button>
+          </div>
+        )}
       </header>
+
+      {/*
+        A aba de equipe só existe para administrador. O bibliotecário atende
+        o balcão; conceder poder a outras contas é decisão de quem responde
+        pela livraria. E esconder não protege nada sozinho — quem manda é o
+        backend, que exige o papel em cada chamada.
+      */}
+      {ehAdministrador && (
+        <div className="painel__abas" role="tablist">
+          {[
+            ['agenda', 'Agenda'],
+            ['equipe', 'Equipe'],
+          ].map(([id, rotulo]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={aba === id}
+              className={`painel__aba ${aba === id ? 'painel__aba--ativa' : ''}`}
+              onClick={() => setAba(id)}
+            >
+              {rotulo}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {aba === 'equipe' && ehAdministrador && <Equipe />}
 
       {erro && (
         <p className="aviso aviso--erro" role="alert">
@@ -168,180 +214,204 @@ export default function Painel() {
         </p>
       )}
 
-      <div className="painel__grade">
-        {/* -------------------------------------------------- CALENDÁRIO */}
-        <section className="agenda" aria-label="Calendário de retiradas">
-          <div className="agenda__semana" aria-hidden="true">
-            {DIAS_DA_SEMANA.map((dia) => (
-              <span key={dia}>{dia}</span>
-            ))}
-          </div>
-
-          <div className="agenda__grade">
-            {Array.from({ length: vazios }, (_, i) => (
-              <span key={`vazio-${i}`} />
-            ))}
-
-            {dias.map((dia) => {
-              const info = porDia[dia]
-              const numero = Number(dia.slice(8))
-
-              return (
-                <button
-                  key={dia}
-                  type="button"
-                  onClick={() => {
-                    setDiaEscolhido(dia)
-                    setAberta(null)
-                  }}
-                  className={[
-                    'agenda__dia',
-                    dia === diaEscolhido ? 'agenda__dia--escolhido' : '',
-                    dia === hojeIso ? 'agenda__dia--hoje' : '',
-                    info ? 'agenda__dia--tem' : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' ')}
-                  aria-label={`${formatarData(dia)}: ${info ? info.lista.length : 0} reservas`}
-                  aria-pressed={dia === diaEscolhido}
-                >
-                  <span className="agenda__numero">{numero}</span>
-
-                  {info && (
-                    <span className="agenda__contagem">
-                      {info.lista.length}
-                    </span>
-                  )}
-
-                  {info?.pendentes > 0 && (
-                    <span className="agenda__pendente" title="Há pendências" />
-                  )}
-                </button>
-              )
-            })}
-          </div>
-
-          <div className="agenda__legenda">
-            <span>
-              <i className="agenda__amostra agenda__amostra--tem" /> com reservas
-            </span>
-            <span>
-              <i className="agenda__amostra agenda__amostra--pendente" /> tem
-              pagamento pendente
-            </span>
-          </div>
-        </section>
-
-        {/* ------------------------------------------------------- DIA */}
-        <section className="dia">
-          <header className="dia__cabecalho">
-            <div>
-              <p className="olho">{formatarData(diaEscolhido)}</p>
-
-              <h2 className="dia__contagem">
-                {carregando
-                  ? '…'
-                  : `${doDia?.lista.length ?? 0} ${
-                      (doDia?.lista.length ?? 0) === 1 ? 'reserva' : 'reservas'
-                    }`}
-              </h2>
+      {aba === 'agenda' && (
+        <>
+        <div className="painel__grade">
+          {/* -------------------------------------------------- CALENDÁRIO */}
+          <section className="agenda" aria-label="Calendário de retiradas">
+            <div className="agenda__semana" aria-hidden="true">
+              {DIAS_DA_SEMANA.map((dia) => (
+                <span key={dia}>{dia}</span>
+              ))}
             </div>
 
-            {doDia && (
-              <dl className="dia__totais">
-                <div>
-                  <dt>Exemplares</dt>
-                  <dd>{doDia.exemplares}</dd>
-                </div>
+            <div className="agenda__grade">
+              {Array.from({ length: vazios }, (_, i) => (
+                <span key={`vazio-${i}`} />
+              ))}
 
-                <div>
-                  <dt>Total do dia</dt>
-                  <dd>{formatarMoeda(doDia.total)}</dd>
-                </div>
-
-                <div>
-                  <dt>Já recebido</dt>
-                  <dd className="dia__recebido">
-                    {formatarMoeda(doDia.recebido)}
-                  </dd>
-                </div>
-
-                <div>
-                  <dt>A receber</dt>
-                  <dd className="dia__aberto">
-                    {formatarMoeda(doDia.total - doDia.recebido)}
-                  </dd>
-                </div>
-              </dl>
-            )}
-          </header>
-
-          {carregando ? (
-            <div className="carregando-bloco dia__esqueleto" />
-          ) : !doDia ? (
-            <p className="dia__vazio">
-              Nenhuma retirada marcada para este dia.
-            </p>
-          ) : (
-            <ul className="dia__lista">
-              {doDia.lista.map((reserva) => {
-                const status = STATUS_RESERVA[reserva.status] ?? {
-                  rotulo: reserva.status,
-                  classe: 'selo--esgotado',
-                }
+              {dias.map((dia) => {
+                const info = porDia[dia]
+                const numero = Number(dia.slice(8))
 
                 return (
-                  <li key={reserva.id}>
-                    <button
-                      type="button"
-                      className={`linha ${aberta?.id === reserva.id ? 'linha--aberta' : ''}`}
-                      onClick={() =>
-                        setAberta(aberta?.id === reserva.id ? null : reserva)
-                      }
-                      aria-expanded={aberta?.id === reserva.id}
-                    >
-                      <span className="linha__codigo">{reserva.codigo}</span>
+                  <button
+                    key={dia}
+                    type="button"
+                    onClick={() => {
+                      setDiaEscolhido(dia)
+                      setAberta(null)
+                    }}
+                    className={[
+                      'agenda__dia',
+                      dia === diaEscolhido ? 'agenda__dia--escolhido' : '',
+                      dia === hojeIso ? 'agenda__dia--hoje' : '',
+                      info ? 'agenda__dia--tem' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                    aria-label={`${formatarData(dia)}: ${info ? info.lista.length : 0} reservas`}
+                    aria-pressed={dia === diaEscolhido}
+                  >
+                    <span className="agenda__numero">{numero}</span>
 
-                      <span className="linha__meio">
-                        <span className="linha__cliente">
-                          {reserva.nome_contato}
-                        </span>
-                        <span className="linha__livro">
-                          {reserva.livros?.titulo}
-                          {reserva.quantidade > 1 && ` · ${reserva.quantidade}x`}
-                        </span>
+                    {info && (
+                      <span className="agenda__contagem">
+                        {info.lista.length}
                       </span>
-
-                      <span className="linha__valor">
-                        {formatarMoeda(reserva.valor_total)}
-                        {Number(reserva.valor_pago) > 0 && (
-                          <small>
-                            pago {formatarMoeda(reserva.valor_pago)}
-                          </small>
-                        )}
-                      </span>
-
-                      <span className={`selo ${status.classe}`}>
-                        {status.rotulo}
-                      </span>
-                    </button>
-
-                    {aberta?.id === reserva.id && (
-                      <Detalhe
-                        reserva={aberta}
-                        agindo={agindo}
-                        onAgir={agir}
-                      />
                     )}
-                  </li>
+
+                    {info?.pendentes > 0 && (
+                      <span className="agenda__pendente" title="Há pendências" />
+                    )}
+                  </button>
                 )
               })}
-            </ul>
-          )}
-        </section>
-      </div>
+            </div>
 
-      <MigrarCapas />
+            <div className="agenda__legenda">
+              <span>
+                <i className="agenda__amostra agenda__amostra--tem" /> com reservas
+              </span>
+              <span>
+                <i className="agenda__amostra agenda__amostra--pendente" /> tem
+                pagamento pendente
+              </span>
+            </div>
+          </section>
+
+          {/* ------------------------------------------------------- DIA */}
+          <section className="dia">
+            <header className="dia__cabecalho">
+              <div>
+                <p className="olho">{formatarData(diaEscolhido)}</p>
+
+                <h2 className="dia__contagem">
+                  {carregando
+                    ? '…'
+                    : `${doDia?.lista.length ?? 0} ${
+                        (doDia?.lista.length ?? 0) === 1 ? 'reserva' : 'reservas'
+                      }`}
+                </h2>
+              </div>
+
+              {doDia && (
+                <dl className="dia__totais">
+                  <div>
+                    <dt>Exemplares</dt>
+                    <dd>{doDia.exemplares}</dd>
+                  </div>
+
+                  <div>
+                    <dt>Total do dia</dt>
+                    <dd>{formatarMoeda(doDia.total)}</dd>
+                  </div>
+
+                  <div>
+                    <dt>Já recebido</dt>
+                    <dd className="dia__recebido">
+                      {formatarMoeda(doDia.recebido)}
+                    </dd>
+                  </div>
+
+                  <div>
+                    <dt>A receber</dt>
+                    <dd className="dia__aberto">
+                      {formatarMoeda(doDia.total - doDia.recebido)}
+                    </dd>
+                  </div>
+                </dl>
+              )}
+            </header>
+
+            {carregando ? (
+              <div className="carregando-bloco dia__esqueleto" />
+            ) : !doDia ? (
+              <p className="dia__vazio">
+                Nenhuma retirada marcada para este dia.
+              </p>
+            ) : (
+              <ul className="dia__lista">
+                {doDia.lista.map((reserva) => {
+                  const status = STATUS_RESERVA[reserva.status] ?? {
+                    rotulo: reserva.status,
+                    classe: 'selo--esgotado',
+                  }
+
+                  return (
+                    <li key={reserva.id}>
+                      <button
+                        type="button"
+                        className={`linha ${aberta?.id === reserva.id ? 'linha--aberta' : ''}`}
+                        onClick={() =>
+                          setAberta(aberta?.id === reserva.id ? null : reserva)
+                        }
+                        aria-expanded={aberta?.id === reserva.id}
+                      >
+                        <span className="linha__codigo">{numeroDaReserva(reserva)}</span>
+
+                        <span className="linha__meio">
+                          <span className="linha__cliente">
+                            {reserva.nome_contato}
+                          </span>
+                          <span className="linha__livro">
+                            {reserva.livros?.titulo}
+                            {reserva.quantidade > 1 && ` · ${reserva.quantidade}x`}
+                          </span>
+                        </span>
+
+                        <span className="linha__valor">
+                          {formatarMoeda(reserva.valor_total)}
+                          {Number(reserva.valor_pago) > 0 && (
+                            <small>
+                              pago {formatarMoeda(reserva.valor_pago)}
+                            </small>
+                          )}
+                        </span>
+
+                        <span className={`selo ${status.classe}`}>
+                          {status.rotulo}
+                        </span>
+                      </button>
+
+                      {aberta?.id === reserva.id && (
+                        <Detalhe
+                          reserva={aberta}
+                          agindo={agindo}
+                          onAgir={agir}
+                          ehAdministrador={ehAdministrador}
+                          onEntregar={() => setEntregando(aberta)}
+                        />
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </section>
+        </div>
+
+        <MigrarCapas />
+        </>
+      )}
+
+      {/*
+        `key` pela reserva: trocar de cliente remonta o modal do zero, e o
+        campo nasce vazio sem precisar de um efeito para limpá-lo. Sem isso,
+        o código digitado para um cliente apareceria na tela do próximo.
+      */}
+      <ModalEntrega
+        key={entregando?.id}
+        reserva={entregando}
+        aoFechar={() => setEntregando(null)}
+        aoEntregar={(atualizada) => {
+          setReservas((atuais) =>
+            atuais.map((r) => (r.id === atualizada.id ? atualizada : r)),
+          )
+          setAberta(atualizada)
+          setEntregando(null)
+        }}
+      />
     </main>
   )
 }
@@ -443,9 +513,14 @@ function MigrarCapas() {
 
 /* --------------------------------------------------------------- DETALHE */
 
-function Detalhe({ reserva, agindo, onAgir }) {
+function Detalhe({ reserva, agindo, onAgir, ehAdministrador, onEntregar }) {
   const restante =
     Number(reserva.valor_total ?? 0) - Number(reserva.valor_pago ?? 0)
+
+  // Cliente que se atrasou continua podendo retirar: a partir do dia, não
+  // só no dia.
+  const chegouODia = reserva.data_retirada <= hoje()
+  const travada = (reserva.tentativas_entrega ?? 0) >= 10
 
   return (
     <div className="detalhe">
@@ -533,24 +608,50 @@ function Detalhe({ reserva, agindo, onAgir }) {
             type="button"
             className="botao botao--primario"
             disabled={agindo}
-            onClick={() =>
-              onAgir(() =>
-                confirmarRecebimento(reserva.id, Number(reserva.valor_total)),
-              )
-            }
+            onClick={() => onAgir(() => confirmarRecebimento(reserva.id))}
           >
             Recebi no balcão
           </button>
         )}
 
-        {reserva.status === 'confirmada' && (
+        {/*
+          A entrega só abre a partir do dia marcado. Antes disso o exemplar
+          pode nem ter chegado à loja — é uma pré-venda.
+        */}
+        {reserva.status === 'confirmada' &&
+          (chegouODia ? (
+            <button
+              type="button"
+              className="botao botao--primario"
+              disabled={agindo || travada}
+              onClick={onEntregar}
+            >
+              Livro entregue
+            </button>
+          ) : (
+            <p className="detalhe__final">
+              Retirada marcada para {formatarData(reserva.data_retirada)}.
+            </p>
+          ))}
+
+        {travada && (
+          <p className="aviso aviso--erro detalhe__travada">
+            Esta reserva travou depois de {reserva.tentativas_entrega}{' '}
+            tentativas com código errado.
+            {ehAdministrador
+              ? ' Confirme a identidade do cliente antes de destravar.'
+              : ' Chame um administrador para destravar.'}
+          </p>
+        )}
+
+        {travada && ehAdministrador && (
           <button
             type="button"
-            className="botao botao--primario"
+            className="botao botao--contorno"
             disabled={agindo}
-            onClick={() => onAgir(() => mudarStatus(reserva.id, 'retirada'))}
+            onClick={() => onAgir(() => destravarEntrega(reserva.id))}
           >
-            Marcar como retirada
+            Destravar entrega
           </button>
         )}
 
@@ -561,7 +662,7 @@ function Detalhe({ reserva, agindo, onAgir }) {
             disabled={agindo}
             onClick={() => {
               if (window.confirm('Cancelar esta reserva?')) {
-                onAgir(() => mudarStatus(reserva.id, 'cancelada'))
+                onAgir(() => cancelarReserva(reserva.id))
               }
             }}
           >
@@ -571,10 +672,121 @@ function Detalhe({ reserva, agindo, onAgir }) {
 
         {reserva.status === 'retirada' && (
           <p className="detalhe__final">
-            Livro entregue em {formatarData(reserva.data_retirada)}.
+            Livro entregue
+            {reserva.entregue_em
+              ? ` em ${formatarData(reserva.entregue_em.slice(0, 10))}`
+              : ''}
+            .
           </p>
         )}
       </div>
     </div>
+  )
+}
+
+/* -------------------------------------------------------- MODAL DE ENTREGA */
+
+/**
+ * Confere o código antes de o livro sair da loja.
+ *
+ * A pergunta que este modal responde é: como o livreiro tem certeza de que
+ * quem está no balcão é mesmo quem comprou? Não pelo nome — qualquer um
+ * sabe o nome de outra pessoa —, mas pelo código que só o cliente tem.
+ *
+ * Por isso o livreiro NÃO consegue consultá-lo: no banco existem apenas a
+ * cifra e o hash, e a chave que decifra vive no servidor. Quem digita é o
+ * cliente, no aparelho do balcão.
+ *
+ * O erro é contado. Cinco em quinze minutos param por tempo; dez travam a
+ * reserva até um administrador liberar.
+ */
+function ModalEntrega({ reserva, aoFechar, aoEntregar }) {
+  const [codigo, setCodigo] = useState('')
+  const [erro, setErro] = useState('')
+  const [restantes, setRestantes] = useState(null)
+  const [enviando, setEnviando] = useState(false)
+
+  if (!reserva) return null
+
+  async function confirmar(evento) {
+    evento.preventDefault()
+
+    setEnviando(true)
+    setErro('')
+
+    try {
+      aoEntregar(await entregarLivro(reserva.id, codigo))
+    } catch (problema) {
+      setErro(problema.message)
+      setRestantes(problema.extras?.tentativas_restantes ?? null)
+      setCodigo('')
+    } finally {
+      setEnviando(false)
+    }
+  }
+
+  return (
+    <Modal aberto aoFechar={aoFechar} titulo="Conferir código de retirada" largura="440px">
+      <form className="entrega" onSubmit={confirmar}>
+        <header className="entrega__topo">
+          <p className="olho">Entrega no balcão</p>
+          <h2 className="entrega__titulo">{reserva.livros?.titulo}</h2>
+
+          <p className="texto-suave">
+            {reserva.nome_contato} · {reserva.quantidade}{' '}
+            {reserva.quantidade === 1 ? 'exemplar' : 'exemplares'} ·{' '}
+            {numeroDaReserva(reserva)}
+          </p>
+        </header>
+
+        <p className="entrega__instrucao">
+          Peça ao cliente para <strong>ditar ou digitar</strong> o código que
+          está em “Minhas reservas”. Você não tem como consultá-lo — é essa a
+          garantia de que o exemplar sai com a pessoa certa.
+        </p>
+
+        <label className="campo entrega__campo">
+          <span className="campo__rotulo">Código de retirada</span>
+
+          <input
+            className="campo__entrada entrega__entrada"
+            value={codigo}
+            onChange={(evento) => setCodigo(evento.target.value)}
+            placeholder="PV-0000-0000"
+            autoComplete="off"
+            spellCheck="false"
+            maxLength={20}
+            required
+          />
+        </label>
+
+        {erro && (
+          <p className="aviso aviso--erro" role="alert">
+            {erro}
+            {restantes != null && restantes > 0 && (
+              <>
+                {' '}
+                Restam {restantes} tentativa{restantes === 1 ? '' : 's'} antes
+                de a reserva travar.
+              </>
+            )}
+          </p>
+        )}
+
+        <div className="entrega__acoes">
+          <button
+            type="submit"
+            className="botao botao--primario"
+            disabled={enviando || codigo.trim().length < 4}
+          >
+            {enviando ? 'Conferindo…' : 'Confirmar entrega'}
+          </button>
+
+          <button type="button" className="botao botao--contorno" onClick={aoFechar}>
+            Cancelar
+          </button>
+        </div>
+      </form>
+    </Modal>
   )
 }

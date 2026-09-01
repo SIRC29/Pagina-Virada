@@ -4,9 +4,10 @@ import { useAuth } from '../contexts/AuthContext'
 /**
  * Libera a rota apenas para determinados papéis do profiles.role.
  *
- * Como o RotaProtegida, isto é proteção de interface. Quem realmente precisa
- * barrar um cliente que tente inserir livros é a policy do banco — que ainda
- * não existe para a tabela livros.
+ * Como o RotaProtegida, isto é conforto visual: evita mostrar uma tela que a
+ * pessoa não pode usar. Quem barra de verdade são as policies do banco e o
+ * `exigirPapel` do backend, que conferem o papel a cada operação — esconder
+ * um botão nunca impediu ninguém de chamar a mesma rota à mão.
  */
 export default function RotaPorPapel({ papeis }) {
   const { autenticado, perfil, carregando } = useAuth()

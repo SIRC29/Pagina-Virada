@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import Calendario from '../components/Calendario'
+import Comprovante from '../components/Comprovante'
 import { useAuth } from '../contexts/AuthContext'
 import { obterConfiguracoes } from '../services/configuracoes'
 import { obterLivro } from '../services/livros'
@@ -152,12 +153,37 @@ export default function Reserva() {
   }
 
   if (comprovante) {
+    const { reserva, codigo } = comprovante
+    const aPagarAgora = Number(reserva.valor_sinal ?? 0)
+
     return (
-      <Comprovante
-        reserva={comprovante}
-        livro={livro}
-        configuracoes={configuracoes}
-      />
+      <main className="container reserva reserva--comprovante">
+        <Comprovante
+          reserva={{ ...reserva, livros: reserva.livros ?? livro }}
+          configuracoes={configuracoes}
+          codigo={codigo}
+        >
+          {/*
+            Quem combinou adiantar valor sai daqui direto para o pagamento:
+            é o passo que transforma a reserva em exemplar garantido, e
+            enterrá-lo atrás de "minhas reservas" só aumenta a chance de a
+            pessoa esquecer e perder o livro.
+          */}
+          {aPagarAgora > 0 ? (
+            <Link to={`/pagamento/${reserva.id}`} className="botao botao--primario">
+              Pagar {formatarMoeda(aPagarAgora)}
+            </Link>
+          ) : (
+            <Link to="/minhas-reservas" className="botao botao--primario">
+              Ver minhas reservas
+            </Link>
+          )}
+
+          <Link to="/" className="botao botao--contorno">
+            Continuar navegando
+          </Link>
+        </Comprovante>
+      </main>
     )
   }
 
@@ -194,13 +220,19 @@ export default function Reserva() {
         await atualizarPerfil({ telefone: telefoneLimpo })
       }
 
-      const reserva = await criarReserva({
+      /*
+        Nenhum valor vai daqui.
+
+        `preco_unitario`, `valor_total` e `valor_sinal` iam antes, calculados
+        neste navegador — e o banco aceitava. Dava para comprar um livro de
+        R$ 89 por um centavo mandando o pedido à mão. Agora quem faz a conta
+        é o servidor, a partir de livros.preco; `valores` continua existindo
+        nesta tela só para a pessoa ver o que vai pagar enquanto escolhe.
+      */
+      const { reserva, codigo } = await criarReserva({
         livro_id: livro.id,
         data_retirada: dataRetirada,
         quantidade,
-        preco_unitario: valores.unitario,
-        valor_total: valores.total,
-        valor_sinal: valores.sinal,
         forma_pagamento: forma,
         nome_contato: nome,
         email_contato: email,
@@ -208,7 +240,8 @@ export default function Reserva() {
         observacao: observacao.trim() || null,
       })
 
-      setComprovante(reserva)
+      // Única vez em que o código aparece em texto claro sem ser pedido.
+      setComprovante({ reserva, codigo })
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (problema) {
       setErro(problema.message)
@@ -650,115 +683,5 @@ function Degustacao({ livro }) {
         )}
       </div>
     </section>
-  )
-}
-
-/* ------------------------------------------------------------ COMPROVANTE */
-
-function Comprovante({ reserva, livro, configuracoes }) {
-  const pagouTudo = reserva.forma_pagamento === 'integral'
-  const semAdiantamento = reserva.forma_pagamento === 'na_retirada'
-
-  return (
-    <main className="container reserva reserva--comprovante">
-      <div className="comprovante">
-        <div className="comprovante__topo">
-          <span className="comprovante__marca" aria-hidden="true">
-            ✓
-          </span>
-
-          <h1 className="comprovante__titulo">Reserva registrada</h1>
-
-          <p className="texto-suave">
-            Guarde o código abaixo — é ele que identifica você no balcão.
-          </p>
-        </div>
-
-        <p className="comprovante__codigo">{reserva.codigo}</p>
-
-        <dl className="comprovante__dados">
-          <div>
-            <dt>Título</dt>
-            <dd>{livro.titulo}</dd>
-          </div>
-
-          <div>
-            <dt>Exemplares</dt>
-            <dd>{reserva.quantidade}</dd>
-          </div>
-
-          <div>
-            <dt>Retirada</dt>
-            <dd>{formatarData(reserva.data_retirada)}</dd>
-          </div>
-
-          <div>
-            <dt>Total</dt>
-            <dd>{formatarMoeda(reserva.valor_total)}</dd>
-          </div>
-
-          <div>
-            <dt>{semAdiantamento ? 'A pagar no balcão' : 'A pagar agora'}</dt>
-            <dd>
-              {formatarMoeda(
-                semAdiantamento ? reserva.valor_total : reserva.valor_sinal,
-              )}
-            </dd>
-          </div>
-
-          {!pagouTudo && !semAdiantamento && (
-            <div>
-              <dt>Na retirada</dt>
-              <dd>
-                {formatarMoeda(
-                  Number(reserva.valor_total) - Number(reserva.valor_sinal),
-                )}
-              </dd>
-            </div>
-          )}
-        </dl>
-
-        {!semAdiantamento && configuracoes?.chave_pix && (
-          <section className="comprovante__pagamento">
-            <h2 className="comprovante__subtitulo">Para confirmar</h2>
-
-            <p>
-              Faça um PIX de{' '}
-              <strong>{formatarMoeda(reserva.valor_sinal)}</strong> para a chave
-              abaixo e envie o comprovante para a livraria. Assim que o
-              pagamento for conferido, sua reserva passa para{' '}
-              <em>confirmada</em>.
-            </p>
-
-            <p className="comprovante__pix">{configuracoes.chave_pix}</p>
-          </section>
-        )}
-
-        <div className="comprovante__acoes">
-          {/*
-            Quem combinou adiantar valor sai daqui direto para o pagamento:
-            é o passo que transforma a reserva em exemplar garantido, e
-            enterrá-lo atrás de "minhas reservas" só aumenta a chance de a
-            pessoa esquecer e perder o livro.
-          */}
-          {semAdiantamento ? (
-            <Link to="/minhas-reservas" className="botao botao--primario">
-              Ver minhas reservas
-            </Link>
-          ) : (
-            <Link
-              to={`/pagamento/${reserva.id}`}
-              className="botao botao--primario"
-            >
-              Pagar {formatarMoeda(reserva.valor_sinal)}
-            </Link>
-          )}
-
-          <Link to="/" className="botao botao--contorno">
-            Continuar navegando
-          </Link>
-        </div>
-      </div>
-    </main>
   )
 }

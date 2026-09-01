@@ -36,7 +36,8 @@
 
 .reserva-item {
   display: flex;
-  gap: 22px;
+  flex-direction: column;
+  gap: 14px;
   padding: 22px;
   background: var(--papel-alto);
   border: 1px solid var(--borda);
@@ -49,6 +50,62 @@
 .reserva-item:hover {
   border-color: var(--borda-forte);
   box-shadow: var(--sombra-2);
+}
+
+/*
+  A área clicável é um <button>, não uma <div> com onClick: assim ganha foco
+  pelo teclado, responde ao Enter e é anunciada como botão pelo leitor de
+  tela — sem nada disso precisar ser reimplementado à mão.
+
+  Os estilos abaixo desfazem a aparência nativa de botão: dentro dele há
+  título, listas e imagem, e um botão que PARECE botão sugeriria que só a
+  palavra é clicável.
+*/
+.reserva-item__abrir {
+  display: flex;
+  gap: 22px;
+  width: 100%;
+  padding: 0;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: var(--raio);
+}
+
+.reserva-item__abrir:focus-visible {
+  outline: 2px solid var(--vinho);
+  outline-offset: 6px;
+}
+
+/* A dica só aparece quando o cartão está sob o ponteiro: no repouso ela
+   seria mais um texto competindo com o conteúdo. */
+.reserva-item__dica {
+  align-self: flex-start;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--vinho);
+  opacity: 0;
+  transform: translateX(-4px);
+  transition:
+    opacity var(--transicao),
+    transform var(--transicao);
+}
+
+.reserva-item:hover .reserva-item__dica,
+.reserva-item__abrir:focus-visible .reserva-item__dica {
+  opacity: 1;
+  transform: none;
+}
+
+/* No celular não existe "passar o mouse por cima". Esconder a dica ali
+   deixaria o cartão sem nenhum sinal de que abre. */
+@media (hover: none) {
+  .reserva-item__dica {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .reserva-item__capa {

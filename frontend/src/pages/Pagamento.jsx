@@ -5,6 +5,7 @@ import { obterConfiguracoes } from '../services/configuracoes'
 import { obterReserva, registrarPagamento } from '../services/reservas'
 import { formatarData } from '../utils/datas'
 import { formatarMoeda } from '../utils/moeda'
+import { numeroDaReserva } from '../utils/venda'
 import './Pagamento.css'
 
 /**
@@ -87,12 +88,26 @@ export default function Pagamento() {
       .catch(() => setQr(''))
   }, [])
 
+  /*
+    Quanto se cobra agora.
+
+    Quem já adiantou o sinal e voltou para quitar não paga o sinal de novo:
+    paga o que falta. Este número é só para a pessoa ver — quem decide o
+    valor cobrado é o servidor, que refaz a mesma conta antes de gravar.
+    Se os dois discordarem, vale o servidor.
+  */
   const valorAgora = useMemo(() => {
     if (!reserva) return 0
 
-    // 'na_retirada' não adianta nada; os outros adiantam o sinal combinado.
+    const total = Number(reserva.valor_total ?? 0)
+    const jaPago = Number(reserva.valor_pago ?? 0)
+
+    if (jaPago > 0) return Math.round((total - jaPago) * 100) / 100
+
+    // Primeira vez: 'na_retirada' não combinou adiantamento, então quem
+    // resolve pagar antes paga tudo; os outros adiantam o sinal.
     return reserva.forma_pagamento === 'na_retirada'
-      ? Number(reserva.valor_total ?? 0)
+      ? total
       : Number(reserva.valor_sinal ?? 0)
   }, [reserva])
 
@@ -118,7 +133,16 @@ export default function Pagamento() {
     )
   }
 
-  const jaPago = reserva.status !== 'aguardando_pagamento'
+  /*
+    Nada a cobrar.
+
+    Antes bastava o status sair de 'aguardando_pagamento' para esta tela se
+    fechar — o que barrava justamente quem pagou só o sinal e voltou para
+    quitar: a reserva já estava 'confirmada'. O que encerra a cobrança é o
+    saldo zerado, não o status.
+  */
+  const encerrada = ['retirada', 'cancelada', 'expirada'].includes(reserva.status)
+  const quitada = valorAgora <= 0 || encerrada
   const escolhido = MEIOS.find((m) => m.id === meio)
 
   async function pagar() {
@@ -137,7 +161,9 @@ export default function Pagamento() {
         return
       }
 
-      await registrarPagamento(reserva.id, { meio, parcelas, valor: valorAgora })
+      // Sem `valor`: o servidor calcula o que cobrar. Mandar o número daqui
+      // era o buraco — bastava alterar o pedido para pagar um centavo.
+      await registrarPagamento(reserva.id, { meio, parcelas })
       setEtapa('pronto')
     } catch (problema) {
       setErro(problema.message)
@@ -156,7 +182,7 @@ export default function Pagamento() {
           <h1 className="recibo__titulo">Pagamento confirmado</h1>
 
           <p className="texto-suave">
-            Sua reserva <strong>{reserva.codigo}</strong> está garantida. É só
+            Sua reserva <strong>{numeroDaReserva(reserva)}</strong> está garantida. É só
             aparecer no balcão em {formatarData(reserva.data_retirada)}.
           </p>
 
@@ -214,7 +240,7 @@ export default function Pagamento() {
         {/* ------------------------------------------------ RESUMO E QR */}
         <aside className="pagamento__resumo">
           <p className="olho">Reserva</p>
-          <p className="pagamento__codigo">{reserva.codigo}</p>
+          <p className="pagamento__codigo">{numeroDaReserva(reserva)}</p>
 
           <h1 className="pagamento__livro">{reserva.livros?.titulo}</h1>
 
@@ -264,10 +290,11 @@ export default function Pagamento() {
             senha ou CPF é pedido, e nenhuma cobrança acontece.
           </p>
 
-          {jaPago && (
+          {quitada && (
             <p className="aviso aviso--sucesso">
-              Esta reserva já consta como {reserva.status}. Não é preciso pagar
-              de novo.
+              {encerrada
+                ? `Esta reserva está ${reserva.status}. Não há cobrança pendente.`
+                : 'Esta reserva já está totalmente paga. Não é preciso pagar de novo.'}
             </p>
           )}
 
@@ -342,7 +369,7 @@ export default function Pagamento() {
             type="button"
             className="botao botao--primario botao--grande botao--largo"
             onClick={pagar}
-            disabled={etapa === 'processando' || jaPago}
+            disabled={etapa === 'processando' || quitada}
           >
             {etapa === 'processando'
               ? 'Processando…'

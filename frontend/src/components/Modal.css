@@ -1,0 +1,98 @@
+/* =========================================================
+   MODAL
+   ========================================================= */
+
+.modal__fundo {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  /* Escurece o fundo e desfoca de leve: o olho entende na hora onde é
+     para olhar, sem precisar de moldura gritante. */
+  background: color-mix(in srgb, #1a1410 62%, transparent);
+  backdrop-filter: blur(3px);
+  animation: modal-fundo 200ms ease both;
+  overflow-y: auto;
+}
+
+.modal {
+  position: relative;
+  width: 100%;
+  max-width: var(--largura-modal, 560px);
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  padding: clamp(24px, 4vw, 38px);
+  background: var(--papel-alto);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-g);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.28);
+  animation: modal-entrar 260ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+.modal__fechar {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--tinta-suave);
+  background: transparent;
+  border: 0;
+  border-radius: var(--raio-total);
+  transition:
+    background-color var(--transicao),
+    color var(--transicao);
+}
+
+.modal__fechar:hover {
+  background: color-mix(in srgb, var(--tinta) 8%, transparent);
+  color: var(--tinta);
+}
+
+.modal__fechar:focus-visible {
+  outline: 2px solid var(--vinho);
+  outline-offset: 2px;
+}
+
+@keyframes modal-fundo {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modal-entrar {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .modal__fundo {
+    padding: 12px;
+    align-items: flex-end;
+  }
+
+  /* No celular sobe de baixo, como uma gaveta — é o gesto que a mão espera. */
+  .modal {
+    max-height: 90vh;
+    border-radius: var(--raio-g) var(--raio-g) 0 0;
+  }
+}

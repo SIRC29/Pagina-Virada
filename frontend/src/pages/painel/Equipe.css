@@ -1,0 +1,169 @@
+/* =========================================================
+   EQUIPE
+   ========================================================= */
+
+.equipe {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.equipe__resumo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.equipe__busca {
+  flex: 1;
+  max-width: 340px;
+}
+
+.equipe__nota {
+  padding: 12px 16px;
+  font-size: 0.86rem;
+  line-height: 1.55;
+  color: var(--tinta-media);
+  background: var(--ouro-fundo);
+  border-radius: var(--raio-p);
+}
+
+.equipe__esqueleto {
+  height: 260px;
+}
+
+.equipe__vazio {
+  padding: 40px 0;
+  text-align: center;
+}
+
+.equipe__lista {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.equipe__conta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 14px 18px;
+  background: var(--papel-alto);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  transition: border-color var(--transicao);
+}
+
+.equipe__conta:hover {
+  border-color: var(--borda-forte);
+}
+
+/* Conta suspensa fica visivelmente apagada: é estado, não erro. */
+.equipe__conta--suspensa {
+  opacity: 0.62;
+  border-style: dashed;
+}
+
+.equipe__pessoa {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.equipe__foto {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--vinho-fundo);
+  color: var(--vinho);
+  font-family: var(--fonte-titulo);
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.equipe__foto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.equipe__identidade {
+  min-width: 0;
+}
+
+.equipe__nome {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.equipe__voce {
+  padding: 1px 7px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--vinho);
+  background: var(--vinho-fundo);
+  border-radius: var(--raio-total);
+}
+
+.equipe__email {
+  font-size: 0.86rem;
+  color: var(--tinta-media);
+  word-break: break-all;
+}
+
+.equipe__meta {
+  font-size: 0.74rem;
+  color: var(--tinta-suave);
+}
+
+.equipe__acoes {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.equipe__papel select {
+  padding: 8px 12px;
+  font-size: 0.86rem;
+}
+
+.equipe__suspender {
+  padding: 8px 14px;
+  font-size: 0.82rem;
+}
+
+@media (max-width: 640px) {
+  .equipe__conta {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .equipe__acoes {
+    justify-content: space-between;
+  }
+
+  .equipe__papel {
+    flex: 1;
+  }
+
+  .equipe__papel select {
+    width: 100%;
+  }
+}

@@ -586,3 +586,22 @@ img {
   white-space: nowrap;
   border: 0;
 }
+
+/*
+  Texto só para leitor de tela.
+
+  `display: none` esconderia do leitor também — é justamente o contrário do
+  que se quer. O truque é manter o elemento no fluxo, com tamanho de 1px e
+  recortado, de modo que ele continue sendo lido e não ocupe espaço.
+*/
+.sr-apenas {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}

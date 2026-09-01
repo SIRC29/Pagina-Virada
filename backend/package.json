@@ -1,0 +1,26 @@
+{
+  "name": "pagina-virada-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "API da Livraria Página Virada: dinheiro, status de reserva, código de retirada e papéis.",
+  "main": "src/servidor.js",
+  "scripts": {
+    "dev": "node --watch src/servidor.js",
+    "start": "node src/servidor.js",
+    "chave": "node -e \"console.log(require('crypto').randomBytes(32).toString('base64'))\""
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.112.3",
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.3",
+    "express": "^5.1.0",
+    "express-rate-limit": "^8.1.0",
+    "helmet": "^8.1.0",
+    "jose": "^6.1.0",
+    "zod": "^4.1.13"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

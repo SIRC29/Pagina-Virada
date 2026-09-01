@@ -1,3 +1,4 @@
+import { buscar, enviar } from './api'
 import { supabase } from './supabaseClient'
 
 /**
@@ -7,15 +8,34 @@ import { supabase } from './supabaseClient'
  * paga o total ou um sinal, retira no balcão na data que escolheu e fica
  * com o livro. Não há devolução.
  *
- * Os contatos ficam gravados na própria reserva, e não apenas no perfil:
- * é o registro que o livreiro consulta no balcão, e preserva o que o
- * cliente informou naquele momento, mesmo que ele mude o telefone depois.
+ * LEITURA vem direto do Supabase, onde o RLS entrega ao cliente as reservas
+ * dele e ao livreiro todas — é o que o RLS faz bem, e sem salto extra.
+ *
+ * ESCRITA passa toda pelo backend. O banco não aceita mais insert nem
+ * update vindos do navegador, e o motivo está registrado na seção 5 de
+ * database/instalacao_completa.sql: enquanto aceitava, esta tela gravava
+ * `valor_pago` sozinha, e um pedido montado à mão pagava qualquer livro
+ * por um centavo.
  */
 
-/** O que a tela precisa saber do livro junto de cada reserva. */
-const CAMPOS = '*, livros(titulo, autor, capa_url, data_lancamento)'
+/**
+ * Colunas que a tela precisa.
+ *
+ * Lista explícita, e não `*`, porque `codigo_cifrado` e `codigo_hash` são
+ * proibidos para `authenticated` no banco — com `*` o PostgREST tentaria
+ * lê-los e a consulta inteira voltaria erro de permissão.
+ */
+const CAMPOS = `
+  id, livro_id, usuario_id, data_retirada, quantidade,
+  nome_contato, email_contato, telefone_contato,
+  preco_unitario, valor_total, valor_sinal, valor_pago,
+  forma_pagamento, meio_pagamento, parcelas, pago_em,
+  status, observacao, tentativas_entrega, entregue_em,
+  criado_em, atualizado_em,
+  livros(titulo, autor, capa_url, data_lancamento)
+`
 
-/** Descobre o usuário da sessão; as operações abaixo dependem dele. */
+/** Descobre o usuário da sessão; as leituras abaixo dependem dele. */
 async function usuarioAtual() {
   const {
     data: { user },
@@ -27,30 +47,96 @@ async function usuarioAtual() {
   return user
 }
 
+/* --------------------------------------------------------------- ESCRITA */
+
 /**
- * Registra a reserva de um título.
+ * Registra a reserva.
  *
- * Enviamos usuario_id da sessão, mas quem garante que ele é legítimo é a
- * policy de insert: ela exige auth.uid() = usuario_id, então um navegador
- * adulterado não consegue reservar em nome de outra pessoa.
+ * Só se manda o que o cliente tem direito de escolher: título, quantidade,
+ * data, forma e contato. Preço, total e sinal são recalculados no servidor
+ * a partir de `livros.preco` — o que este arquivo mandasse de dinheiro
+ * seria ignorado.
  *
- * Não enviamos status nem código: os dois vêm do banco. O código, em
- * especial, é o número que identifica o cliente no balcão — gerá-lo aqui
- * abriria espaço para colisão e para falsificação.
+ * Devolve `{ reserva, codigo }`. O código vem em texto claro **uma vez**,
+ * aqui: depois disto só o próprio dono consegue pedi-lo de volta, e nem o
+ * livreiro tem como consultá-lo.
  */
 export async function criarReserva(dados) {
-  const usuario = await usuarioAtual()
-
-  const { data, error } = await supabase
-    .from('reservas')
-    .insert({ ...dados, usuario_id: usuario.id })
-    .select(CAMPOS)
-    .single()
-
-  if (error) throw new Error(traduzir(error.message))
-
-  return data
+  return enviar('/api/reservas', {
+    livro_id: dados.livro_id,
+    quantidade: dados.quantidade,
+    data_retirada: dados.data_retirada,
+    forma_pagamento: dados.forma_pagamento,
+    nome_contato: dados.nome_contato,
+    email_contato: dados.email_contato,
+    telefone_contato: dados.telefone_contato,
+    observacao: dados.observacao || null,
+  })
 }
+
+/** O código de retirada, decifrado — só o dono consegue. */
+export async function obterCodigo(id) {
+  const { codigo } = await buscar(`/api/reservas/${id}/codigo`)
+
+  return codigo
+}
+
+/**
+ * Grava o pagamento simulado.
+ *
+ * Quanto se cobra é decidido pelo servidor: da primeira vez, o sinal
+ * combinado; depois, exatamente o que falta. Por isso não se manda valor.
+ *
+ * Devolve `{ reserva, cobrado, restante }`.
+ */
+export async function registrarPagamento(id, { meio, parcelas = 1 }) {
+  return enviar(`/api/reservas/${id}/pagamento`, { meio, parcelas })
+}
+
+/**
+ * Cancela uma reserva.
+ *
+ * O gatilho de estoque devolve o exemplar à vitrine sozinho: ninguém mexe
+ * em `quantidade_disponivel` daqui.
+ */
+export async function cancelarReserva(id, motivo = null) {
+  const { reserva } = await enviar(`/api/reservas/${id}/cancelamento`, { motivo })
+
+  return reserva
+}
+
+/* ----------------------------------------------------- BALCÃO (livreiro) */
+
+/** O livreiro confirma que o dinheiro entrou em espécie. */
+export async function confirmarRecebimento(id) {
+  const { reserva } = await enviar(`/api/reservas/${id}/recebimento`)
+
+  return reserva
+}
+
+/**
+ * Entrega o livro, conferindo o código que o cliente dita no balcão.
+ *
+ * O livreiro não conhece esse código — o banco guarda apenas a cifra e o
+ * hash, e a chave vive no servidor. É a trava contra alguém da equipe
+ * liberar um exemplar no nome errado.
+ *
+ * Erro de código volta como 422 com `extras.tentativas_restantes`.
+ */
+export async function entregarLivro(id, codigo) {
+  const { reserva } = await enviar(`/api/reservas/${id}/entrega`, { codigo })
+
+  return reserva
+}
+
+/** Destrava a entrega depois das dez tentativas. Só administrador. */
+export async function destravarEntrega(id) {
+  const { reserva } = await enviar(`/api/reservas/${id}/destravar`)
+
+  return reserva
+}
+
+/* --------------------------------------------------------------- LEITURA */
 
 /**
  * Reservas do usuário logado, da mais recente para a mais antiga.
@@ -73,19 +159,13 @@ export async function listarMinhasReservas() {
   return data
 }
 
-/**
- * Cancela uma reserva do próprio usuário.
- *
- * O gatilho de estoque devolve o exemplar à vitrine sozinho: não mexemos
- * em quantidade_disponivel daqui.
- */
-export async function cancelarReserva(id) {
+/** Uma reserva específica — usada pela tela de pagamento. */
+export async function obterReserva(id) {
   const { data, error } = await supabase
     .from('reservas')
-    .update({ status: 'cancelada', atualizado_em: new Date().toISOString() })
-    .eq('id', id)
     .select(CAMPOS)
-    .single()
+    .eq('id', id)
+    .maybeSingle()
 
   if (error) throw new Error(traduzir(error.message))
 
@@ -99,9 +179,6 @@ export async function cancelarReserva(id) {
  * de um select direto: a policy de reservas só entrega ao cliente as
  * próprias reservas, e mostrar nome ou telefone de outros leitores seria
  * expor dado pessoal de terceiros. A função devolve apenas contagens.
- *
- * Sem livroId, a contagem é do balcão inteiro — que é o que enche a agenda
- * de um dia, independentemente do título que cada pessoa vem buscar.
  */
 export async function obterAgenda(inicio, fim, livroId = null) {
   const { data, error } = await supabase.rpc('retiradas_por_dia', {
@@ -120,51 +197,6 @@ export async function obterAgenda(inicio, fim, livroId = null) {
 
   return agenda
 }
-
-/** Uma reserva específica — usada pela tela de pagamento. */
-export async function obterReserva(id) {
-  const { data, error } = await supabase
-    .from('reservas')
-    .select(CAMPOS)
-    .eq('id', id)
-    .maybeSingle()
-
-  if (error) throw new Error(traduzir(error.message))
-
-  return data
-}
-
-/**
- * Grava o pagamento simulado.
- *
- * Este projeto não movimenta dinheiro: não há adquirente, não se pede
- * número de cartão e nada é cobrado. O que a tela faz é registrar a escolha
- * do cliente e dar a reserva por confirmada.
- *
- * Num sistema real, quem escreveria valor_pago seria o retorno do provedor
- * de pagamento — nunca o navegador de quem está comprando.
- */
-export async function registrarPagamento(id, { meio, parcelas = 1, valor }) {
-  const { data, error } = await supabase
-    .from('reservas')
-    .update({
-      status: 'confirmada',
-      meio_pagamento: meio,
-      parcelas: meio === 'credito' ? parcelas : 1,
-      valor_pago: valor,
-      pago_em: new Date().toISOString(),
-      atualizado_em: new Date().toISOString(),
-    })
-    .eq('id', id)
-    .select(CAMPOS)
-    .single()
-
-  if (error) throw new Error(traduzir(error.message))
-
-  return data
-}
-
-/* ------------------------------------------------------ PAINEL DO LIVREIRO */
 
 /**
  * Todas as reservas com retirada marcada no período.
@@ -188,67 +220,22 @@ export async function listarPorPeriodo(inicio, fim) {
   return data
 }
 
-/** O livreiro muda o estado da reserva no balcão. */
-export async function mudarStatus(id, status) {
-  const { data, error } = await supabase
-    .from('reservas')
-    .update({ status, atualizado_em: new Date().toISOString() })
-    .eq('id', id)
-    .select(CAMPOS)
-    .single()
-
-  if (error) throw new Error(traduzir(error.message))
-
-  return data
-}
-
-/** O livreiro confirma que o dinheiro entrou no balcão. */
-export async function confirmarRecebimento(id, valor) {
-  const { data, error } = await supabase
-    .from('reservas')
-    .update({
-      status: 'confirmada',
-      valor_pago: valor,
-      pago_em: new Date().toISOString(),
-      atualizado_em: new Date().toISOString(),
-    })
-    .eq('id', id)
-    .select(CAMPOS)
-    .single()
-
-  if (error) throw new Error(traduzir(error.message))
-
-  return data
-}
-
-/** Traduz os erros que o cliente pode realmente encontrar. */
+/** Traduz os erros de leitura que o cliente pode realmente encontrar. */
 function traduzir(mensagem) {
   if (mensagem.includes('Could not find the function')) {
     return 'O banco ainda não tem a função retiradas_por_dia. Execute database/instalacao_completa.sql.'
   }
 
-  if (mensagem.includes('row-level security')) {
-    return 'Não foi possível registrar a reserva nesta conta.'
+  if (mensagem.includes('permission denied for column')) {
+    return 'Este banco está numa versão diferente da do site. Execute database/instalacao_completa.sql.'
   }
 
-  if (mensagem.includes('reservas_status_check')) {
-    return 'Este status de reserva não é aceito pelo banco. Execute database/instalacao_completa.sql.'
-  }
-
-  if (mensagem.includes('reservas_quantidade_check')) {
-    return 'A quantidade precisa ficar entre 1 e 10 exemplares.'
-  }
-
-  // Enquanto instalacao_completa.sql não roda, o banco continua sem as
-  // colunas de venda. Um banco em formato antigo cai aqui do mesmo jeito.
-  
   const bancoAntigo =
     (mensagem.includes('column') && mensagem.includes('does not exist')) ||
-    mensagem.includes('in the schema cache') ||
-    mensagem.includes('data_devolucao')
+    mensagem.includes('in the schema cache')
 
   if (bancoAntigo) {
-    return 'O banco ainda está no formato antigo de empréstimo. Execute database/instalacao_completa.sql no SQL Editor do Supabase.'
+    return 'O banco está numa versão anterior. Execute database/instalacao_completa.sql no SQL Editor do Supabase.'
   }
 
   return mensagem

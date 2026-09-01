@@ -2,17 +2,18 @@
 
 > **Para quem chega agora (inclusive uma nova conversa com a IA):** este
 > arquivo é a fonte de verdade do projeto. Leia as seções 1 a 4 para
-> entender o que o sistema é; consulte a 5 e a 6 na hora de mexer no código;
-> a 8 lista o que ainda falta e a 9 registra o que já mudou.
+> entender o que o sistema é; consulte a 5, a 6 e a 7 na hora de mexer no código;
+> a 9 lista o que ainda falta e a 10 registra o que já mudou.
 >
 > **Regra de manutenção:** toda alteração no sistema deve ser refletida aqui,
-> com uma linha nova no histórico da seção 9.
+> com uma linha nova no histórico da seção 10.
 
-Última atualização: **31/08/2026**
+Última atualização: **01/09/2026**
 
-> ⚠️ **Situação atual:** o projeto Supabase original foi **deletado**. O banco
-> precisa ser recriado do zero com `database/instalacao_completa.sql` e o
-> `frontend/.env` precisa apontar para o projeto novo. Ver seção 2.
+> ⚠️ **Ação necessária:** rode `database/instalacao_completa.sql` de novo. Ele
+> agora também **atualiza** um banco já instalado, e as correções de segurança
+> da seção 8 só valem depois disso. Suba também o `backend/` (seção 7) — sem
+> ele, reservar, pagar e entregar deixam de funcionar.
 
 ---
 
@@ -57,7 +58,7 @@ perdido.
    o Client ID e o Secret. **Este passo é por projeto e não se herda**: um
    projeto Supabase novo nasce só com e-mail/senha, mesmo que o Google já
    estivesse funcionando no anterior. Ver *"O Google é por projeto"* na
-   seção 7.
+   seção 8.
 5. **Google Cloud → APIs e serviços → Credenciais → seu OAuth client**: em
    *URIs de redirecionamento autorizados*, acrescente
    `https://SEU-REF.supabase.co/auth/v1/callback` — com o ref **do projeto
@@ -67,7 +68,10 @@ perdido.
    publicado com `/**`.
 7. Crie sua conta pelo site, depois rode `database/promover_administrador.sql`
    (trocando o e-mail) para virar administrador.
-8. Entre em **Reservas** e clique em **"Trazer N para cá"** para hospedar as
+8. Suba o backend (`backend/README.md`) e aponte `VITE_API_URL` para ele.
+   **Sem isso, reservar, pagar e entregar não funcionam** — essas operações
+   deixaram de ser permitidas ao navegador.
+9. Entre em **Reservas** e clique em **"Trazer N para cá"** para hospedar as
    capas — sem isso a vitrine fica lenta.
 
 > **Contas não são recuperáveis.** Usuários vivem em `auth.users`, gerenciado
@@ -90,6 +94,7 @@ de retorno cadastrado no Google OAuth do Supabase.
 |---|---|---|
 | `VITE_SUPABASE_URL` | sim | **Só o domínio**, sem `/rest/v1` no fim |
 | `VITE_SUPABASE_ANON_KEY` | sim | chave pública (anon), nunca a `service_role` |
+| `VITE_API_URL` | sim | endereço do `backend/`, sem barra no fim |
 | `VITE_GOOGLE_BOOKS_API_KEY` | não | sem ela, a busca usa a Open Library |
 
 `frontend/.env.example` traz o passo a passo de cada uma.
@@ -119,7 +124,7 @@ O site está no ar em **https://pagina-virada.vercel.app**.
   valor dentro do bundle no momento da build.
 - **`frontend/vercel.json`** manda toda rota desconhecida servir o
   `index.html`. Sem isso, abrir `/login` direto ou dar F5 em qualquer página
-  interna devolve **404** — ver a seção 7.
+  interna devolve **404** — ver a seção 8.
 
 Depois de publicar, os dois endereços precisam estar cadastrados no Supabase
 (*Authentication → URL Configuration*) e no Google Cloud, senão o login com
@@ -201,13 +206,20 @@ módulo, mas **ninguém executou o fluxo real ainda**:
 - pagar (simulado) e ver o status virar `confirmada`
 - painel do livreiro com dados reais
 - upload de foto de perfil
+- **modal do comprovante** em Minhas reservas, com "já pago" e "falta pagar"
+- **aba Equipe**: promover, rebaixar e suspender contas
+- **entrega com conferência de código**, incluindo os casos de erro e trava
+- **backend inteiro contra o banco de verdade** — o que foi conferido sem a
+  chave `service_role` foi a camada HTTP: 200, 400, 401, 404, CORS recusando
+  origem estranha, cabeçalhos do `helmet` e o limitador devolvendo 429. A
+  criptografia e a matemática de preço foram testadas isoladamente e passam.
 
 **Esta é a primeira coisa a testar numa próxima sessão.**
 
 ### Não começado
 
-- Backend Node/Express com API própria (o desafio pede)
 - Domínio próprio (o deploy já existe: **pagina-virada.vercel.app**)
+- Publicar o `backend/` (segundo projeto na Vercel — ver `backend/README.md`)
 - Documento de implantação e manual do livreiro
 - Comprovação de estabilidade do ambiente
 
@@ -241,10 +253,16 @@ data_lancamento, paginas, trecho, fonte_trecho`
 `id, livro_id, usuario_id, data_retirada, data_devolucao, status, observacao,
 criado_em, atualizado_em, nome_contato, email_contato, telefone_contato,
 quantidade, preco_unitario, valor_total, forma_pagamento, valor_sinal,
-valor_pago, pago_em, codigo, meio_pagamento, parcelas`
+valor_pago, pago_em, meio_pagamento, parcelas, codigo_cifrado, codigo_hash,
+tentativas_entrega, entregue_em`
 
 > `data_devolucao` é herança do modelo antigo. Continua na tabela, agora
 > nulável, e **não é usada por nada**.
+
+> A coluna `codigo` **não existe mais**. Foi substituída por
+> `codigo_cifrado` + `codigo_hash`, ambas com `revoke select` para o
+> navegador — nem o dono da reserva as lê. Por isso `select *` em
+> `reservas` devolve erro de permissão: liste as colunas.
 
 **`profiles`**
 `id, nome, foto_url, role, tema, ativo, criado_em, atualizado_em, telefone`
@@ -270,25 +288,59 @@ desconto_prevenda, capacidade_balcao, dias_para_retirada`
 
 ### Segurança — leia antes de mexer
 
-1. **O RLS é a fronteira real.** Guardas de rota no React são conforto
-   visual; quem impede acesso indevido são as policies.
+1. **O banco é a parede; o backend é a porta.** Guardas de rota no React são
+   conforto visual. Quem impede acesso indevido são as policies do Postgres
+   e o `exigirPapel` do Express — nesta ordem de importância.
 
-2. **`tem_papel()` existe para evitar recursão.** Uma policy de `livros` que
+2. **`reservas` não aceita escrita do navegador.** Não existe policy de
+   `insert`, `update` nem `delete`, e os `grant` correspondentes foram
+   revogados. Toda alteração passa pelo backend, que recalcula o preço a
+   partir de `livros.preco` antes de gravar.
+
+3. **O código de retirada não é legível nem pelo dono da linha.**
+   `revoke select (codigo_cifrado, codigo_hash)` — por isso `select *` em
+   `reservas` dá erro de permissão, e o frontend lista as colunas que quer.
+
+4. **`tem_papel()` existe para evitar recursão.** Uma policy de `livros` que
    consultasse `profiles` diretamente esbarraria na policy de `profiles`.
    A função consulta por fora do RLS e devolve só um booleano.
 
-3. **`retiradas_por_dia` devolve apenas contagens.** O cliente vê que um dia
+5. **`retiradas_por_dia` devolve apenas contagens.** O cliente vê que um dia
    está cheio, nunca quem reservou. Nome, e-mail e telefone de terceiros não
    atravessam essa fronteira.
 
-4. **A coluna `role` não é editável pelo cliente.** O bloco 4 de
-   `promover_administrador.sql` faz `revoke update (role)`. Sem isso, uma
-   requisição montada à mão poderia mandar `role='administrador'` junto com
-   o telefone.
+6. **`role` e `ativo` não são editáveis pelo cliente.**
+   `revoke update (role, ativo)`. Sem isso, uma requisição montada à mão
+   mandaria `role='administrador'` junto com o telefone.
 
-5. **`valor_pago` é escrito pelo navegador** — aceitável só porque o
-   pagamento é simulado. Num sistema com dinheiro real, quem escreve é o
-   retorno do adquirente, e essa policy teria de mudar.
+7. **O estoque é conferido antes de gravar.** O gatilho
+   `reservas_conferir_estoque` recusa a reserva que ultrapassa
+   `quantidade_total`, com `for update` na linha do livro para serializar
+   pedidos simultâneos.
+
+### Auditoria de segurança (01/09/2026)
+
+Revisão completa a pedido do cliente. As seis brechas encontradas e o que
+fechou cada uma:
+
+| # | Brecha | Correção |
+|---|---|---|
+| 1 | **Crítica** — o cliente escrevia o próprio pagamento: a policy liberava `update` em todas as colunas, e a tela gravava `valor_pago` e `status`. Um `PATCH` à mão pagava qualquer livro por um centavo | policies de escrita removidas; `POST /api/reservas/:id/pagamento` decide o valor no servidor |
+| 2 | **Crítica** — o cliente definia o preço na criação: `preco_unitario`, `valor_total` e `valor_sinal` vinham calculados pelo navegador, sem conferência | `precos.servico.js` recalcula a partir de `livros.preco`; o esquema Zod nem aceita esses campos |
+| 3 | **Grave** — o código de retirada era sequencial **e** visível ao livreiro, o que tornava a trava antifraude impossível | código aleatório, gravado cifrado e hasheado; `revoke select` nas duas colunas |
+| 4 | **Média** — venda acima do estoque: `recalcular_estoque` usava `greatest(…, 0)` e apenas zerava o disponível em silêncio | gatilho `reservas_conferir_estoque` recusa antes de gravar |
+| 5 | **Menor** — `profiles.ativo` era gravável pelo cliente | `revoke update (ativo)` |
+| 6 | **Menor** — nenhum limite de tentativa em lugar nenhum | `express-rate-limit`: 120/min geral, 20/min em escrita, 5/15 min por reserva na entrega |
+
+Reforços que vieram junto: `helmet` com CSP restritiva, CORS por lista
+explícita (nunca `origin: true`), corpo limitado a 10 KB, `x-powered-by`
+desligado, erro interno sem rastro de pilha, JWT conferido por assinatura a
+cada chamada e papel lido do banco (nunca do token, que fica velho quando
+alguém é promovido ou rebaixado).
+
+**O que continua fora do escopo, e por quê:** o pagamento é simulado, então
+não há adquirente para validar transação; num sistema real quem escreveria
+`valor_pago` seria o retorno do provedor, não o nosso próprio endpoint.
 
 ---
 
@@ -328,7 +380,9 @@ Na barra superior, o livreiro vê **Reservas** (leva ao painel) no lugar de
 |---|---|
 | `supabaseClient.js` | Cliente único; expõe `supabaseConfigurado` |
 | `livros.js` | Catálogo, categorias, cadastro, troca de capa |
-| `reservas.js` | Criar, listar, cancelar, pagar, consultas do painel |
+| `api.js` | Fala com o backend: anexa o token, traduz status em `ErroApi` |
+| `reservas.js` | Escrita pela API; leitura direto do Supabase |
+| `equipe.js` | Contas e papéis (só administrador) |
 | `configuracoes.js` | Dados da livraria |
 | `biblioteca.js` | Google Books e Open Library |
 | `trechos.js` | Primeiras páginas, via Internet Archive |
@@ -344,7 +398,97 @@ Na barra superior, o livreiro vê **Reservas** (leva ao painel) no lugar de
 
 ---
 
-## 7. Decisões e armadilhas
+## 7. Backend (Node/Express)
+
+Pasta `backend/`. Detalhes de instalação e rotas em `backend/README.md`.
+
+### Por que ele existe
+
+Até 01/09/2026 o site conversava só com o Supabase, e a policy de reservas
+liberava a **linha inteira** para o dono dela. Na prática:
+
+```bash
+# Isto FUNCIONAVA — com o token da própria pessoa, sem truque nenhum.
+curl -X PATCH "$SUPABASE_URL/rest/v1/reservas?id=eq.1" \
+  -H "apikey: $ANON" -H "Authorization: Bearer $MEU_TOKEN" \
+  -d '{"valor_pago": 0.01, "status": "confirmada"}'
+```
+
+Dinheiro e status de entrega não podem ser decididos por quem compra. O
+backend é a porta por onde essas escritas passam; o RLS virou a parede atrás
+dela.
+
+### O que passa por ele, e o que não passa
+
+| Passa pelo backend | Continua direto no Supabase |
+|---|---|
+| criar reserva (preço recalculado) | vitrine, busca, categorias |
+| pagamento | listar as próprias reservas |
+| cancelamento | agenda do balcão (contagens) |
+| recebimento no balcão | perfil, foto, tema |
+| entrega com conferência de código | importação de livros |
+| promover / rebaixar / suspender contas | |
+
+Leitura pública protegida por RLS não ganha nada indo por um salto de rede a
+mais. O que o backend guarda é o que o navegador não pode decidir.
+
+### Senhas
+
+Continuam no **Supabase Auth**, que guarda hash bcrypt e nunca expõe a senha.
+O backend não recebe, não trafega e não guarda senha nenhuma — ele vê apenas
+o JWT já emitido, e só para conferir a assinatura.
+
+Foi decisão consciente: reimplementar guarda de senha quase sempre piora a
+segurança, e ainda quebraria o login com Google.
+
+### Código de retirada
+
+O formato antigo (`PV-2026-0001`) vinha de uma sequência do Postgres e ficava
+visível para o livreiro. Como o requisito passou a ser *"o livreiro confere,
+não consulta"*, as duas coisas tiveram de mudar — cifrar um código
+sequencial seria teatro, porque quem visse um adivinharia o próximo.
+
+Hoje: aleatório (~39 bits, alfabeto sem `O/0/I/1/S/5`), gravado **cifrado**
+(AES-256-GCM, para o dono recuperar) e **hasheado** (HMAC-SHA-256 com
+pimenta, para o índice único e a conferência). O texto claro sai do servidor
+em dois momentos: ao criar a reserva e quando o dono pede o dele.
+
+Força bruta é contida por camadas: 5 tentativas por reserva a cada 15 min
+(429) e trava permanente na décima, liberável só por administrador.
+
+### Estrutura
+
+```
+src/
+  servidor.js     sobe a porta (na Vercel quem escuta é a plataforma)
+  app.js          helmet, CORS, JSON, rotas, tratamento de erro
+  config/         ambiente (valida env), supabase (service_role)
+  rotas/          uma linha por rota; os middlewares são a política
+  controllers/    HTTP entra, serviço é chamado, HTTP sai
+  servicos/       as regras: preços, reservas, usuários, auditoria
+  middlewares/    autenticar, exigirPapel, validar, limitar, erros
+  utilitarios/    ErroHttp, respostas, criptografia, código
+```
+
+A ordem dos middlewares se lê da esquerda para a direita e **é** a política:
+quem é você → você pode → não martele → o corpo tem forma válida → age.
+
+Toda resposta tem uma de duas formas: `{ dados }` ou
+`{ erro: { mensagem, codigo } }`. A interface reage pelo `codigo`, que é
+estável, nunca pelo texto.
+
+### Segredos
+
+`SUPABASE_SERVICE_ROLE_KEY`, `CHAVE_CRIPTOGRAFIA` e `PIMENTA_CODIGO` vivem só
+em `backend/.env`. **Nenhum deles pode receber prefixo `VITE_`** — o Vite
+grava variáveis `VITE_` dentro do bundle, que qualquer visitante lê.
+
+Perder a `CHAVE_CRIPTOGRAFIA` inutiliza os códigos já gravados. Não há
+recuperação.
+
+---
+
+## 8. Decisões e armadilhas
 
 Cada item aqui custou tempo para descobrir. Não desfaça sem entender o
 porquê.
@@ -572,27 +716,62 @@ pessoal.
 
 ---
 
-## 8. O que fazer em seguida
+## 9. O que fazer em seguida
 
 Em ordem de valor:
 
-0. **Recriar o banco** — projeto Supabase novo, rodar
-   `instalacao_completa.sql`, atualizar o `.env`, reconfigurar o Google OAuth
-   e se promover a administrador. Nada mais funciona antes disso.
-1. **Testar o fluxo completo logado** — reservar, pagar, ver no painel.
-   É o maior buraco de verificação hoje.
-2. **Clicar em "Trazer N para cá"** no painel, para acertar as capas.
-3. **Resolver a chave do Google Books** (ativar a Books API no projeto).
-4. **Backend Node/Express** — o desafio pede, e ainda não existe.
-5. **Deploy com domínio** — também é requisito.
-6. **Documento de implantação e manual do livreiro** — requisitos formais.
-7. Ideias levantadas e não implementadas: e-mail de confirmação no
+0. **Rodar `instalacao_completa.sql` de novo** — ele agora atualiza o banco
+   existente. Sem isso as correções de segurança não valem, e o site quebra:
+   o frontend já pede colunas que ainda não existem lá.
+1. **Subir o backend** — `npm install`, preencher `.env`, `npm run dev`.
+   Sem ele não se reserva, não se paga e não se entrega.
+2. **Testar o fluxo completo logado** — reservar, pagar metade, abrir o modal,
+   promover uma conta, entregar com o código. É o maior buraco de
+   verificação hoje.
+3. **Publicar o backend na Vercel** e gravar `VITE_API_URL` no frontend.
+4. **Clicar em "Trazer N para cá"** no painel, para acertar as capas.
+5. **Resolver a chave do Google Books** (ativar a Books API no projeto).
+6. **Domínio próprio** — requisito do desafio.
+7. **Documento de implantação e manual do livreiro** — requisitos formais.
+8. Ideias levantadas e não implementadas: e-mail de confirmação no
    lançamento (dá para fazer com Edge Function), lista de espera para título
    esgotado.
 
 ---
 
-## 9. Histórico
+## 10. Histórico
+
+### 01/09/2026 — backend, entrega com código e blindagem
+
+A maior mudança estrutural desde a virada para pré-venda.
+
+**Segurança (seção 8).** Auditoria completa encontrou seis brechas, duas
+críticas: o cliente escrevia o próprio `valor_pago` e definia o próprio preço
+na criação da reserva. As policies de escrita de `reservas` foram removidas —
+o navegador não escreve mais nessa tabela.
+
+**Backend (seção 7).** Pasta `backend/` com Express: `config`, `rotas`,
+`controllers`, `servicos`, `middlewares`, `utilitarios`. Dinheiro, status,
+código de retirada e papéis passam por lá. Senhas continuam no Supabase Auth
+(bcrypt) — o backend nunca as vê.
+
+**Código de retirada.** Deixou de ser sequencial e visível ao livreiro.
+Agora é aleatório, guardado cifrado (AES-256-GCM) e hasheado (HMAC com
+pimenta). A coluna `codigo` foi removida do banco.
+
+**Três funcionalidades pedidas:**
+
+- clicar numa reserva em *Minhas reservas* abre o mesmo comprovante da
+  reserva, agora com **já pago** e **falta pagar**; o pagamento passou a
+  cobrar o saldo em vez do sinal de novo
+- aba **Equipe** no painel: o administrador promove outras contas, rebaixa e
+  suspende, com trava contra ficar sem nenhum administrador
+- botão **Livro entregue**, a partir do dia da retirada, que abre modal
+  pedindo o código ao cliente
+
+**Também:** trava de estoque no banco (recusa em vez de zerar em silêncio),
+tabela `auditoria`, `revoke update (ativo)`, limites de tentativa,
+`helmet`, CORS por lista explícita e componente `Modal` acessível.
 
 ### 01/09/2026 — rodízio de lançamentos no topo
 
@@ -600,7 +779,7 @@ Em ordem de valor:
 - Troca a cada 4,5 s, com título, autor e pontos clicáveis embaixo
 - Para sozinho no ponteiro em cima, no foco do teclado e com a aba oculta
 - Respeita `prefers-reduced-motion`: não gira sozinho, mas os pontos funcionam
-- Corrigido o cruzamento translúcido entre capas (ver seção 7)
+- Corrigido o cruzamento translúcido entre capas (ver seção 8)
 
 ### 01/09/2026 — site no ar e login com Google
 
