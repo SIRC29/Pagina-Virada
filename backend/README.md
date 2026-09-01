@@ -205,5 +205,23 @@ Projeto **separado** do frontend:
 A ordem importa: frontend novo sem backend no ar deixa reservar, pagar e
 entregar sem funcionar em produção.
 
+**Publicado em:** <https://backend-neon-phi-igez735bod.vercel.app>
+
+### Conferir uma instância publicada
+
+```bash
+API_URL=https://backend-neon-phi-igez735bod.vercel.app npm run testar:tudo
+```
+
+E, antes de qualquer coisa, o teste que mais importa depois de um deploy:
+
+```bash
+API_URL=... node testes/chaves-producao.mjs
+```
+
+Ele grava um código com a chave **local** e pede à instância publicada que o
+leia. Chaves diferentes em produção tornam ilegível todo código de retirada
+já gravado — e o sintoma só aparece no balcão, com o cliente na frente.
+
 `api/index.js` é a porta de entrada da Vercel; `vercel.json` manda tudo para
 ela.

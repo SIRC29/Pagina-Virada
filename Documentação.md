@@ -10,12 +10,17 @@
 
 Última atualização: **01/09/2026**
 
-> ✅ **Banco em dia** (01/09/2026, noite). As 11 tentativas de ataque do
-> `npm run testar:seguranca` voltam 403, e os três testes do backend passam.
+> ✅ **Sistema inteiro no ar** (01/09/2026, noite).
 >
-> Para subir um ambiente do zero: seção 2. Para trazer um banco antigo até
-> aqui: `database/atualizacao.sql`. O `backend/` precisa estar rodando — sem
-> ele, reservar, pagar e entregar não funcionam.
+> | peça | endereço |
+> |---|---|
+> | site | https://pagina-virada.vercel.app |
+> | API | https://backend-neon-phi-igez735bod.vercel.app |
+> | banco | Supabase, ref `ltkuafbqliexjatrxarn` |
+>
+> As três suítes de teste passam **contra a API publicada**, e as 11
+> tentativas de ataque voltam 403. Para subir um ambiente do zero: seção 2.
+> Para trazer um banco antigo até aqui: `database/atualizacao.sql`.
 
 ---
 
@@ -264,7 +269,6 @@ E por ataque manual com token de cliente: inserir reserva e gravar
 ### Não começado
 
 - Domínio próprio (o deploy já existe: **pagina-virada.vercel.app**)
-- Publicar o `backend/` (segundo projeto na Vercel — ver `backend/README.md`)
 - Documento de implantação e manual do livreiro
 - Comprovação de estabilidade do ambiente
 
@@ -889,6 +893,21 @@ Em ordem de valor:
 ---
 
 ## 10. Histórico
+
+### 01/09/2026 (noite, 3) — sistema inteiro no ar
+
+Backend publicado em `backend-neon-phi-igez735bod.vercel.app` e
+`VITE_API_URL` gravada no projeto do site. As três peças conversando.
+
+Conferido a partir do próprio navegador, na origem publicada: `fetch` do
+site para a API devolveu 200, com o CORS real do Chrome no meio. E as três
+suítes rodadas **contra a API publicada** — não contra o localhost — passam
+inteiras.
+
+Novo `testes/chaves-producao.mjs`: grava um código com a chave local e pede à
+instância publicada que o leia. Chaves diferentes em produção tornariam
+ilegível todo código de retirada já gravado, e o sintoma só apareceria no
+balcão. Bateram.
 
 ### 01/09/2026 (noite, 2) — convites por e-mail
 
