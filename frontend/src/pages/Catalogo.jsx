@@ -296,9 +296,9 @@ export default function Catalogo() {
 /* ------------------------------------------------------------------ HERO */
 
 function Hero({ prevenda, total }) {
-  // A pilha mostra os três lançamentos mais próximos. Sem pré-venda, a
-  // coluna some em vez de deixar um buraco no layout.
-  const capas = prevenda.filter((livro) => livro.capa_url).slice(0, 3)
+  // O rodízio mostra os próximos lançamentos, um de cada vez. Sem pré-venda,
+  // a coluna some em vez de deixar um buraco no layout.
+  const capas = prevenda.filter((livro) => livro.capa_url).slice(0, 5)
 
   return (
     <section className="hero">
@@ -344,25 +344,131 @@ function Hero({ prevenda, total }) {
           </dl>
         </div>
 
-        {capas.length > 0 && (
-          <div className="hero__pilha" aria-hidden="true">
-            {capas.map((livro, indice) => (
-              <figure
-                key={livro.id}
-                className="hero__capa"
-                style={{ '--posicao': indice }}
-              >
-                <img src={livro.capa_url} alt="" loading="eager" />
-
-                <figcaption>
-                  {formatarDiaEMes(livro.data_lancamento)}
-                </figcaption>
-              </figure>
-            ))}
-          </div>
-        )}
+        {capas.length > 0 && <Rodizio livros={capas} />}
       </div>
     </section>
+  )
+}
+
+/* ---------------------------------------------------------------- RODÍZIO */
+
+/** Tempo que cada capa fica em cena. */
+const TEMPO_EM_CENA = 4500
+
+/**
+ * Passa os próximos lançamentos, um de cada vez.
+ *
+ * As capas ficam todas montadas e empilhadas no mesmo ponto; o que muda é
+ * qual delas está opaca. Assim a troca é suave em vez de um pisca-pisca —
+ * e, de quebra, o navegador já baixou todas as imagens antes da primeira
+ * virada, então nenhuma capa entra em branco.
+ *
+ * Por isso guardamos também a capa **anterior**, e não só a atual. Livro é
+ * imagem opaca: se as duas cruzarem meio transparentes, some a ilusão de
+ * capa e aparecem as duas artes sobrepostas, como um fantasma. A anterior
+ * fica inteira embaixo enquanto a nova surge por cima — nunca se vê através
+ * de nenhuma das duas.
+ *
+ * O rodízio para sozinho em três situações: com o ponteiro em cima (a pessoa
+ * está olhando), com o foco do teclado dentro (a pessoa está navegando) e com
+ * a aba em segundo plano — neste último caso porque o navegador estrangula os
+ * temporizadores de abas ocultas, e o que se ganha ao voltar é uma enxurrada
+ * de trocas atrasadas de uma vez.
+ */
+function Rodizio({ livros }) {
+  const [passo, setPasso] = useState({ atual: 0, anterior: 0 })
+  const [pausado, setPausado] = useState(false)
+  const [abaOculta, setAbaOculta] = useState(false)
+
+  // A vitrine pode recarregar com menos títulos do que antes; o resto da
+  // divisão impede que os índices apontem para o vazio nesse intervalo.
+  const indice = passo.atual % livros.length
+  const anterior = passo.anterior % livros.length
+  const emCena = livros[indice]
+
+  function irPara(destino) {
+    setPasso((atual) => ({ atual: destino, anterior: atual.atual }))
+  }
+
+  useEffect(() => {
+    const aoTrocarAba = () => setAbaOculta(document.hidden)
+
+    document.addEventListener('visibilitychange', aoTrocarAba)
+
+    return () => document.removeEventListener('visibilitychange', aoTrocarAba)
+  }, [])
+
+  useEffect(() => {
+    if (livros.length < 2 || pausado || abaOculta) return
+
+    // Quem pediu menos movimento não quer a página se mexendo sozinha. Os
+    // pontos continuam ali para trocar de capa na mão.
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+
+    const relogio = setTimeout(
+      () => irPara((indice + 1) % livros.length),
+      TEMPO_EM_CENA,
+    )
+
+    return () => clearTimeout(relogio)
+
+    // `indice` entra aqui de propósito: clicar num ponto refaz o relógio, e a
+    // capa escolhida ganha o tempo cheio em cena em vez do resto de um ciclo
+    // que já estava correndo.
+  }, [indice, livros.length, pausado, abaOculta])
+
+  return (
+    <div
+      className="rodizio"
+      onMouseEnter={() => setPausado(true)}
+      onMouseLeave={() => setPausado(false)}
+      onFocus={() => setPausado(true)}
+      onBlur={() => setPausado(false)}
+    >
+      <div className="rodizio__palco">
+        {livros.map((livro, posicao) => (
+          <figure
+            key={livro.id}
+            className={`rodizio__capa ${
+              posicao === indice
+                ? 'rodizio__capa--ativa'
+                : posicao === anterior
+                  ? 'rodizio__capa--saindo'
+                  : ''
+            }`}
+            aria-hidden={posicao !== indice}
+          >
+            <img src={livro.capa_url} alt={`Capa de ${livro.titulo}`} />
+
+            <figcaption>{formatarDiaEMes(livro.data_lancamento)}</figcaption>
+          </figure>
+        ))}
+      </div>
+
+      <div className="rodizio__legenda" aria-live="polite">
+        <p className="rodizio__titulo">{emCena.titulo}</p>
+        <p className="rodizio__autor">{emCena.autor}</p>
+      </div>
+
+      {livros.length > 1 && (
+        <div
+          className="rodizio__pontos"
+          role="group"
+          aria-label="Escolher lançamento"
+        >
+          {livros.map((livro, posicao) => (
+            <button
+              key={livro.id}
+              type="button"
+              className={`rodizio__ponto ${posicao === indice ? 'rodizio__ponto--ativo' : ''}`}
+              aria-label={livro.titulo}
+              aria-current={posicao === indice}
+              onClick={() => irPara(posicao)}
+            />
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 

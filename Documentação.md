@@ -53,11 +53,21 @@ perdido.
    gatilhos, baldes de arquivo e o acervo de demonstração.
 3. **Project Settings → Data API** → copie *Project URL* e a chave *anon*
    para `frontend/.env`.
-4. **Authentication → Providers → Google**: cadastre o Client ID e o Secret,
-   e inclua `http://localhost:5173` nas URLs de redirecionamento.
-5. Crie sua conta pelo site, depois rode `database/promover_administrador.sql`
+4. **Authentication → Sign In / Providers → Google**: ligue a chave, cadastre
+   o Client ID e o Secret. **Este passo é por projeto e não se herda**: um
+   projeto Supabase novo nasce só com e-mail/senha, mesmo que o Google já
+   estivesse funcionando no anterior. Ver *"O Google é por projeto"* na
+   seção 7.
+5. **Google Cloud → APIs e serviços → Credenciais → seu OAuth client**: em
+   *URIs de redirecionamento autorizados*, acrescente
+   `https://SEU-REF.supabase.co/auth/v1/callback` — com o ref **do projeto
+   novo**. O do projeto antigo não vale mais.
+6. **Authentication → URL Configuration**: *Site URL* com o endereço de
+   produção e, em *Redirect URLs*, `http://localhost:5173/**` e o endereço
+   publicado com `/**`.
+7. Crie sua conta pelo site, depois rode `database/promover_administrador.sql`
    (trocando o e-mail) para virar administrador.
-6. Entre em **Reservas** e clique em **"Trazer N para cá"** para hospedar as
+8. Entre em **Reservas** e clique em **"Trazer N para cá"** para hospedar as
    capas — sem isso a vitrine fica lenta.
 
 > **Contas não são recuperáveis.** Usuários vivem em `auth.users`, gerenciado
@@ -96,6 +106,24 @@ fica com o cache de dependências desatualizado.
 ```bash
 rm -rf node_modules/.vite && npm run dev
 ```
+
+### Publicando na Vercel
+
+O site está no ar em **https://pagina-virada.vercel.app**.
+
+- **Root Directory** do projeto na Vercel: `Pagina-Virada/frontend`. É a pasta
+  que tem o `package.json`, e é onde a Vercel procura o `vercel.json`.
+- **Environment Variables**: as mesmas do `.env` local. Elas não sobem junto
+  com o código (o `.env` está no `.gitignore`) — precisam ser cadastradas na
+  Vercel à mão, e o projeto **redeployado** depois, porque o Vite grava o
+  valor dentro do bundle no momento da build.
+- **`frontend/vercel.json`** manda toda rota desconhecida servir o
+  `index.html`. Sem isso, abrir `/login` direto ou dar F5 em qualquer página
+  interna devolve **404** — ver a seção 7.
+
+Depois de publicar, os dois endereços precisam estar cadastrados no Supabase
+(*Authentication → URL Configuration*) e no Google Cloud, senão o login com
+Google volta para o lugar errado.
 
 ---
 
@@ -152,6 +180,7 @@ cada reserva.
 ### Pronto e verificado
 
 - Vitrine com hero, filtros, busca e separação pré-venda / pronta-entrega
+- Rodízio de capas no topo, passando os próximos lançamentos sozinho
 - Login por e-mail/senha e por Google
 - Formulário de reserva com calendário de retirada (arrasta com dedo/mouse)
 - Trecho de degustação ("leia as primeiras páginas")
@@ -178,7 +207,7 @@ módulo, mas **ninguém executou o fluxo real ainda**:
 ### Não começado
 
 - Backend Node/Express com API própria (o desafio pede)
-- Deploy e configuração de domínio
+- Domínio próprio (o deploy já existe: **pagina-virada.vercel.app**)
 - Documento de implantação e manual do livreiro
 - Comprovação de estabilidade do ambiente
 
@@ -386,6 +415,54 @@ Duas lições que viraram código:
    tempo demais, pode ser removido. Se o projeto for importante, entre nele
    de vez em quando ou faça backup pelo painel.
 
+### O Google é por projeto, não por conta
+
+Depois de trocar de projeto Supabase, o botão *Entrar com Google* passou a
+responder:
+
+```json
+{"code":400,"error_code":"validation_failed","msg":"Unsupported provider: provider is not enabled"}
+```
+
+A mensagem é literal e o diagnóstico foi direto — a própria API do Supabase
+diz quais provedores estão ligados, sem precisar abrir o painel:
+
+```bash
+curl -s -H "apikey: $VITE_SUPABASE_ANON_KEY" \
+  "$VITE_SUPABASE_URL/auth/v1/settings"
+```
+
+Respondeu `"google": false`. O Client ID e o Secret do Google Cloud continuam
+válidos — quem não sabia deles era o projeto novo. **Configuração de OAuth
+mora dentro do projeto Supabase**, não na conta do Google: cada projeto novo
+começa só com e-mail/senha.
+
+E vale o inverso: o *URI de redirecionamento* cadastrado no Google Cloud
+aponta para o ref do projeto (`https://REF.supabase.co/auth/v1/callback`).
+Trocar de projeto troca o ref, então o URI antigo deixa de servir e o novo
+precisa ser acrescentado lá.
+
+### SPA na Vercel precisa de `vercel.json`
+
+O site publicado abria na raiz, mas `https://pagina-virada.vercel.app/login`
+devolvia **404** — e o mesmo acontecia ao dar F5 em qualquer página interna.
+
+O roteamento aqui é do React Router, que vive no navegador. Quem digita
+`/login` na barra de endereço, porém, não passa pelo React: o pedido vai
+direto para a Vercel, que procura um arquivo `login` no build e não acha.
+O preset de Vite **não** cria esse desvio sozinho.
+
+`frontend/vercel.json` resolve mandando qualquer rota não-arquivo servir o
+`index.html`, e daí o React Router assume:
+
+```json
+{ "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }] }
+```
+
+Arquivos estáticos reais (`/assets/…`) continuam sendo servidos primeiro — a
+regra só pega o que não existe em disco. E rota inventada não fica em branco:
+o `<Route path="*">` do `AppRoutes` devolve para a vitrine.
+
 ### A animação de entrada nunca pode esconder conteúdo
 
 Este bug apagou a vitrine inteira: os 11 livros existiam no DOM, ocupavam
@@ -413,6 +490,50 @@ Este bug apagou a vitrine inteira: os 11 livros existiam no DOM, ocupavam
 > `querySelectorAll('.livro').length` e viam 11 alegremente. Contar elementos
 > no DOM não prova que estão visíveis. Para conteúdo, medir **opacidade
 > efetiva** — a do elemento multiplicada pela de todos os ancestrais.
+
+### Capa não pode cruzar com capa por transparência
+
+O rodízio do hero (`Rodizio`, em `pages/Catalogo.jsx`) troca a capa a cada
+4,5 s. A primeira versão fazia o óbvio: a capa que sai vai de opacidade 1 a 0
+enquanto a que entra vai de 0 a 1. No meio do caminho as duas ficam em 50%, e
+aí some a ilusão de livro — vê-se **através** das duas, com o fundo da página
+aparecendo por trás das artes sobrepostas.
+
+A correção guarda a capa **anterior**, não só a atual, e usa três estados:
+
+| classe | opacidade | `z-index` |
+|---|---|---|
+| `--ativa` | 0 → 1 | 3 |
+| `--saindo` | 1 (parada) | 2 |
+| (nenhuma) | 0 | 1 |
+
+Só a de cima se move. A anterior fica inteira embaixo servindo de fundo
+opaco, então o resultado composto nunca é translúcido. Quando ela vira
+"nenhuma" e desbota, já está coberta — ninguém vê.
+
+Detalhe do mesmo problema: a capa que entra começa em `scale(1.04)`, **maior**
+que o palco. Começando menor, as bordas da capa de baixo apareceriam em volta
+durante a transição.
+
+### Aba oculta congela transição CSS (e estrangula temporizador)
+
+Ao verificar o rodízio, as opacidades ficaram travadas nos mesmos valores por
+5 segundos seguidos, e `setTimeout(45)` demorava ~1 s. Não era bug do código:
+com o painel do navegador escondido, o Chrome trava o relógio das animações e
+limita temporizadores a um disparo por segundo.
+
+Duas consequências para quem for verificar algo aqui:
+
+1. **Medir opacidade em aba oculta não vale.** `getComputedStyle` devolve o
+   valor congelado, que parece um estado intermediário permanente.
+2. **Screenshot pega o quadro congelado.** Foi assim que o cruzamento fantasma
+   apareceu — e é bom lembrar que qualquer cruzamento parece feio parado em
+   50%. O que se corrigiu foi o composto ficar translúcido, não o fato de
+   haver mistura.
+
+O `Rodizio` também trata isso em produção: ouve `visibilitychange` e para
+sozinho com a aba em segundo plano, senão o leitor volta e leva uma enxurrada
+de trocas atrasadas de uma vez.
 
 ### A vitrine insiste antes de desistir
 
@@ -472,6 +593,22 @@ Em ordem de valor:
 ---
 
 ## 9. Histórico
+
+### 01/09/2026 — rodízio de lançamentos no topo
+
+- A pilha fixa de três capas virou um **rodízio** que passa até 5 lançamentos
+- Troca a cada 4,5 s, com título, autor e pontos clicáveis embaixo
+- Para sozinho no ponteiro em cima, no foco do teclado e com a aba oculta
+- Respeita `prefers-reduced-motion`: não gira sozinho, mas os pontos funcionam
+- Corrigido o cruzamento translúcido entre capas (ver seção 7)
+
+### 01/09/2026 — site no ar e login com Google
+
+- Deploy publicado em **pagina-virada.vercel.app**, apontando para o banco novo
+- Diagnosticado o `provider is not enabled`: o projeto Supabase novo estava
+  com `google: false`, confirmado pelo endpoint `/auth/v1/settings`
+- Criado `frontend/vercel.json`, porque `/login` devolvia 404 no site publicado
+- Seção 2 ganhou "Publicando na Vercel" e o passo a passo de OAuth por projeto
 
 ### 31/08/2026 — vitrine invisível
 
