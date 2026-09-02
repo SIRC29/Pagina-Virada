@@ -269,6 +269,7 @@ E por ataque manual com token de cliente: inserir reserva e gravar
 ### Não começado
 
 - Domínio próprio (o deploy já existe: **pagina-virada.vercel.app**)
+- Chave do Google Books (a importação hoje usa só a Open Library)
 - Documento de implantação e manual do livreiro
 - Comprovação de estabilidade do ambiente
 
@@ -885,7 +886,8 @@ Em ordem de valor:
 4. **Clicar em "Trazer N para cá"** no painel, para acertar as capas.
 5. **Resolver a chave do Google Books** (ativar a Books API no projeto).
 6. **Domínio próprio** — requisito do desafio.
-7. **Documento de implantação e manual do livreiro** — requisitos formais.
+7. ~~Documento de implantação e manual do livreiro~~ — **feitos**, em
+   `documentos/`. Falta o professor assinar os termos de homologação e aceite.
 8. Ideias levantadas e não implementadas: e-mail de confirmação no
    lançamento (dá para fazer com Edge Function), lista de espera para título
    esgotado.
